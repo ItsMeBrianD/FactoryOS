@@ -49,6 +49,31 @@ during installs, and `pair-computers.sh` reads the list.
 `core/pocketfiles.lua` takes `FILES` plus their require closure. Add a module to `FILES`
 only if it is loaded some other way.
 
+**Optional peripherals (add-on mods):** each mod is an add-on file in `addons/`
+(`addons/advancedperipherals.lua`, `addons/toms.lua`), listed in `core/addons.lua`. It
+registers with `core/peripherals.lua`:
+```lua
+local caps = require("core.peripherals")
+caps.provider({ id = "toms_peripherals", label = "Tom's Peripherals", namespaces = { "toms_peripherals" } })
+caps.capability({ id = "tm_gpu", provider = "toms_peripherals", label = "GPU", types = { "tm_gpu" } })
+caps.feature({ id = "toms.gpu", label = "GPU dashboard", needs = { "tm_gpu" },   -- or any = { ... }
+  events = { "tm_monitor_touch" },                                  -- optional raw CC events
+  start = function(env) return require("services.gpu_dashboard").new(env) end,
+  stop = function(inst) end })                                      -- optional
+```
+- Types match any case, ignoring `_` (so `chat_box` and `chatBox` both match). `methods`
+  is a fallback. Each capability is also a `core/devices.lua` kind.
+- A feature starts when its needs are attached to main and stops when they go. The
+  instance may have `tick()` (every second), `event(name, ...)` and `setDevices(env)`.
+  `env` has `config`, `stock`, `alerts`, `health`, `nodes`, `notice(level, text)`,
+  `onNotice(fn)` and `caps` (`caps:first("tm_gpu")` gives the peripheral).
+- Show things only while a feature runs: `available = function(ctx) return
+  ctx.caps:active("toms.gpu") ~= nil end` on a monitor page or menu entry. Pocket pages
+  check `ctx.data.caps.features["toms.gpu"]` (main pushes it on the `caps` topic).
+- A mod counts as installed (`caps:modInstalled(id)`) once its block, its items or a
+  building node's block was seen; `config/mods.cfg` overrides. Guidebook pages marked
+  `Page [modid]` in `docs/guidebook.txt` print only then.
+
 **How code sync works:**
 - Main serves its own copy of each set (`services/codeserver.lua`).
 - Every 30 s, nodes, GPS hosts and pockets compare main's manifest (size + Adler-32 per

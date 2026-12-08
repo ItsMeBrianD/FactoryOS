@@ -52,6 +52,8 @@ local Provision = require("services.provision")
 local Remotes = require("services.remotes")
 local Reset = require("services.reset")
 local Github = require("services.github")
+local Peripherals = require("core.peripherals")
+require("core.addons").load()   -- optional peripheral add-ons (addons/*.lua)
 
 log.init({ dir = fs.combine(ROOT, "logs"), level = "info" })
 config.init(fs.combine(ROOT, "config"))
@@ -388,6 +390,57 @@ Remotes.install(server, remotes)
 require("ui.remotes_menu").register()
 require("ui.factory_menu").register()
 
+---------------------------------------------------------------------------
+-- Optional peripherals (core/peripherals.lua, addons/*.lua): features such
+-- as chat alerts or the World page start when their peripheral (an Advanced
+-- Peripherals Chat Box, Player Detector, ...) is attached and stop when it
+-- is removed; their pages and menu entries show and hide with them. Mods
+-- count as installed once their blocks or items have been seen
+-- (data/mods.dat, override in config/mods.cfg); the printed guidebook
+-- includes their pages.
+---------------------------------------------------------------------------
+
+local caps
+local function publishCaps()
+  if caps then server:publish("caps", caps:payload()) end
+end
+caps = Peripherals.new({
+  config = config,
+  statePath = fs.combine(ROOT, "data/mods.dat"),
+  env = {
+    config = config, stock = stock, alerts = alerts, health = health, nodes = nodes,
+    onNotice = api.onNotice,
+    notice = function(level, text, cue) api.notice(server, level, text, cue) end,
+    onItems = function(items) if caps then caps:noteItems(items) end end,
+  },
+  onChange = function(_, info)
+    for _, id in ipairs(info.started) do log.info("feature %s started", id) end
+    for _, id in ipairs(info.stopped) do log.info("feature %s stopped", id) end
+    displays:refreshAvailability()
+    publishCaps()
+    app:invalidate()
+    if not editing then drawHome() end
+  end,
+  onMod = function(id, source)
+    local p = Peripherals.getProvider(id)
+    log.info("mod detected: %s (%s)", id, tostring(source))
+    api.notice(server, "info", (p and p.label or id) .. " detected")
+    publishCaps()
+  end,
+})
+pageCtx.caps = caps
+server:topic("caps")
+server:handle("caps.list", function() return caps:payload() end)
+-- world.info: Player Detector + Environment Detector readings (pocket World page).
+server:handle("world.info", function()
+  local players, env = caps:active("ap.players"), caps:active("ap.environment")
+  return { players = players and players:snapshot() or nil, environment = env and env:snapshot() or nil }
+end)
+for _, ev in ipairs(Peripherals.eventNames()) do
+  app:on(ev, function(...) caps:event(ev, ...) end)
+end
+require("ui.peripherals_menu").register()
+
 -- Short-lived message from the disk drive ("Remote 2 installed, take it
 -- out"): terminal footer + a bar on every monitor until the disk comes out.
 -- driveNotice = { text, level, untilAt, remote }
@@ -428,6 +481,7 @@ end
 
 local function attachDevices()
   statusLines = {}
+  caps:scan()   -- first, so optional pages are known before monitors pick theirs
 
   local count = displays:scan()
   local names = {}
@@ -484,6 +538,16 @@ local function attachDevices()
     and (spkName .. (sound:isMuted() and " (muted)" or "")) or "none (optional)")
   statusLines[#statusLines].ok = true
 
+  local optional = {}
+  for _, c in ipairs(Peripherals.capabilities()) do
+    if caps:has(c.id) then optional[#optional + 1] = c.label end
+  end
+  if #optional > 0 then
+    status("Peripherals", nil, nil, table.concat(optional, ", "))
+    statusLines[#statusLines].ok = true
+  end
+  displays:refreshAvailability()
+
   if not editing then drawHome() end
   app:invalidate()
 end
@@ -521,12 +585,14 @@ app:every(cfg.refreshSeconds, function()
   if ok and history then history:record(os.epoch("utc") / 1000, stock.items) end
   if ok then alerts:check(stock) end
   if ok then actions:track() end
+  if ok then caps:noteItems(stock.items) end
   app:invalidate()
 end)
 
 -- Keep the clock and "updated Xs ago" ticking, and run automatic actions.
 app:every(1, function()
   actions:tick()
+  caps:tick()
   app:invalidate()
 end)
 
@@ -575,6 +641,12 @@ end)
 
 app:every(5, function()
   nodes:tick()
+  -- Optional-peripheral blocks on building nodes also mean their mod is installed.
+  for _, node in pairs(nodes.nodes or {}) do
+    local types = {}
+    for _, p in ipairs(node.peripherals or {}) do types[#types + 1] = p.type end
+    caps:noteTypes(types, "node")
+  end
   app:invalidate()
 end)
 
@@ -628,7 +700,8 @@ local menuCtx = {
   root = ROOT, app = app, server = server, config = config, cfg = cfg,
   stock = stock, actions = actions, alerts = alerts, sound = sound, health = health,
   nodes = nodes, provision = provision, remotes = remotes, updater = updater, history = history,
-  gps = gps, displays = displays, reset = reset, map = map, github = github,
+  gps = gps, displays = displays, reset = reset, map = map, github = github, caps = caps,
+  onModsChanged = function() publishCaps(); app:invalidate() end,
   statusLines = function() return statusLines end,
   drives = function() return driveNames end,
   notice = function()

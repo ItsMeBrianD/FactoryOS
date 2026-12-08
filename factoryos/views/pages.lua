@@ -139,6 +139,38 @@ pages.register({
 })
 
 ---------------------------------------------------------------------------
+-- Optional pages (core/peripherals.lua): shown only while their feature
+-- runs, i.e. while its peripheral is attached to main.
+---------------------------------------------------------------------------
+
+local function feature(ctx, id) return ctx.caps and ctx.caps:active(id) or nil end
+
+-- World: players online / near the factory (Player Detector) and weather,
+-- daylight, moon (Environment Detector). Either one is enough.
+pages.register({
+  id = "world", title = "Players + world", order = 60,
+  tab = { label = "World", short = "Wrld", optional = true },
+  available = function(ctx) return feature(ctx, "ap.players") ~= nil or feature(ctx, "ap.environment") ~= nil end,
+  create = function(ctx)
+    return require("views.world_view").new({
+      players = function() return feature(ctx, "ap.players") end,
+      environment = function() return feature(ctx, "ap.environment") end,
+    })
+  end,
+})
+
+-- Storage: an ME / RS Bridge's items as a stock grid (services/bridge.lua).
+pages.register({
+  id = "storage", title = "ME / RS storage", order = 65,
+  tab = { label = "Storage", short = "Stor", optional = true },
+  available = function(ctx) return feature(ctx, "ap.storage") ~= nil end,
+  create = function(ctx)
+    local bridge = feature(ctx, "ap.storage")
+    return StockView.new({ stock = bridge.stock, title = bridge:title(), sort = ctx.cfg.sort })
+  end,
+})
+
+---------------------------------------------------------------------------
 -- Chart: one item's history, pinned to this monitor (settings.item). With
 -- no item yet it shows the stock grid: touch an item to pin it. The chart's
 -- "<" button unpins it and goes back to the grid (not when main.cfg sets it).
@@ -188,8 +220,17 @@ function Tabs:list()
   return pages.tabs(self.ctx)
 end
 
---- The open tab's page instance (created on first use).
+--- The open tab's page instance (created on first use). If that tab's page
+--- went away (its peripheral was removed), fall back to the saved tab or
+--- the first one.
 function Tabs:current()
+  local list = self:list()
+  local found = false
+  for _, t in ipairs(list) do if t.id == self.currentId then found = true end end
+  if not found and list[1] then
+    self.currentId = list[1].id
+    for _, t in ipairs(list) do if t.id == self.ctx.cfg.page then self.currentId = t.id end end
+  end
   local id = self.currentId
   if not self.instances[id] then
     local spec = pages.get(id)

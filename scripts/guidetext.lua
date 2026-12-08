@@ -5,6 +5,10 @@
 --
 -- Which pages: docs/guidebook.txt, one wiki page name per line, in order
 -- (`#` comments and blank lines ignored). Pages not listed never print.
+-- `Page-Name [modid]` marks a page that only prints when that mod is
+-- installed (core/peripherals.lua provider id, e.g. advancedperipherals):
+-- its sections get `mod = "modid"` and services/guidebook.lua skips them
+-- unless info.mods[modid].
 --
 -- Markdown handled: `## ` starts a section (the page's `# ` title is only
 -- used when a page has no `## `), `### ` subheadings, paragraphs, `-` and
@@ -147,14 +151,20 @@ function G.page(md, name, width)
   return out
 end
 
---- Page names from docs/guidebook.txt's text.
+--- Page names from docs/guidebook.txt's text, and { [name] = modid } for
+--- pages marked `[modid]`.
 function G.includeList(text)
-  local names = {}
+  local names, mods = {}, {}
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
     line = trim(line:gsub("#.*$", ""))
-    if line ~= "" then names[#names + 1] = line end
+    local name, mod = line:match("^(%S+)%s*%[([%w_%-]+)%]$")
+    if name then line = name end
+    if line ~= "" then
+      names[#names + 1] = line
+      mods[line] = mod
+    end
   end
-  return names
+  return names, mods
 end
 
 local function readFile(path)
@@ -169,11 +179,15 @@ end
 function G.build(docsDir)
   local list = readFile(docsDir .. "/guidebook.txt")
   assert(list, "missing " .. docsDir .. "/guidebook.txt")
-  local guide = { pages = G.includeList(list), sections = {} }
+  local names, mods = G.includeList(list)
+  local guide = { pages = names, sections = {} }
   for _, name in ipairs(guide.pages) do
     local md = readFile(docsDir .. "/" .. name .. ".md")
     assert(md, "docs/guidebook.txt lists " .. name .. ", but docs/" .. name .. ".md does not exist")
-    for _, s in ipairs(G.page(md, name)) do guide.sections[#guide.sections + 1] = s end
+    for _, s in ipairs(G.page(md, name)) do
+      s.mod = mods[name]
+      guide.sections[#guide.sections + 1] = s
+    end
   end
   return guide
 end
@@ -196,7 +210,7 @@ function G.render(guide)
     "  sections = {",
   }
   for _, s in ipairs(guide.sections) do
-    out[#out + 1] = "    { title = " .. quote(s.title) .. ", lines = {"
+    out[#out + 1] = "    { title = " .. quote(s.title) .. (s.mod and (", mod = " .. quote(s.mod)) or "") .. ", lines = {"
     for _, l in ipairs(s.lines) do out[#out + 1] = "      " .. quote(l) .. "," end
     out[#out + 1] = "    } },"
   end

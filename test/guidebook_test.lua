@@ -78,8 +78,26 @@ test("markdown conversion", function()
   eq(#G.wrap("abcdefghijklmnopqrstuvwxyz0123", 25)[1], 25)
 end)
 
-local info = { version = "abc1234.120000", commit = "abc1234", factory = "Test Works", date = "day 5" }
+-- Every optional mod installed: the biggest book, which must still fit.
+local allMods = {}
+for _, s in ipairs(guide.sections) do if s.mod then allMods[s.mod] = true end end
+local info = { version = "abc1234.120000", commit = "abc1234", factory = "Test Works", date = "day 5",
+  mods = allMods }
 local pages, toc = Guidebook.layout(guide, info)
+
+test("mod pages print only when that mod is installed", function()
+  local names, mods = G.includeList("Quick-Reference\nAdvanced-Peripherals [advancedperipherals]\n# x\n")
+  eq(#names, 2); eq(names[2], "Advanced-Peripherals"); eq(mods["Advanced-Peripherals"], "advancedperipherals")
+  eq(mods["Quick-Reference"], nil)
+  local modSections = 0
+  for _, s in ipairs(guide.sections) do if s.mod then modSections = modSections + 1 end end
+  assert(modSections > 0, "docs/guidebook.txt has no [mod] page")
+  local _, without = Guidebook.layout(guide, { version = "x" })
+  eq(#without, #guide.sections - modSections, "sections without mods")
+  for _, t in ipairs(without) do assert(t.title ~= "Advanced Peripherals", "AP page printed without the mod") end
+  local _, with = Guidebook.layout(guide, { version = "x", mods = { advancedperipherals = true } })
+  eq(#with, #guide.sections)
+end)
 
 test("one printed book, 25x21 pages, numbered", function()
   assert(#pages <= Guidebook.MAX_PAGES, ("book is %d pages, max %d: shorten docs/Quick-Reference.md")
@@ -174,7 +192,8 @@ test("quick reference main menu matches the terminal menu", function()
   local registry = require("ui.menu_registry")
   registry.clear()
   require("views.term_menu").installBuiltins()
-  for _, m in ipairs({ "ui.github_menu", "ui.guidebook_menu", "ui.map_menu", "ui.remotes_menu", "ui.factory_menu" }) do
+  for _, m in ipairs({ "ui.github_menu", "ui.guidebook_menu", "ui.map_menu", "ui.remotes_menu", "ui.factory_menu",
+      "ui.peripherals_menu" }) do
     require(m).register()
   end
   local real = {}
