@@ -1,0 +1,33 @@
+# Config and data files
+
+All paths are under `/factoryos/`. Config files are Lua tables that are written with their
+defaults on first load, and you can edit them in game (`edit /factoryos/config/main.cfg`).
+`false` means "auto / unset".
+
+| File | Computer | Holds |
+|---|---|---|
+| `config/auth.cfg` | all | Factory key `{ id, name, secret, created }`. **Secret, git-ignored.** |
+| `config/main.cfg` | main | `monitor`, `stockTicker` (pins), `textScale`, `refreshSeconds` (5), `trendWindowSeconds`, `sort`, `page` (start tab), `monitors` (locked pages), `history`, `chartFromZero`, `pos`, `posOffset` |
+| `config/actions.cfg` | main | `actions`, `addresses`, `defaultAddress` |
+| `config/alerts.cfg` | main | `enabled`, `thresholds` `{ [item] = n }`, `remindMinutes`, `announceRestock` |
+| `config/health.cfg` | main | `enabled`, `pollSeconds`, `warnPercent`, `graceSeconds`, `remindMinutes`, `announceRecovery`, `invertDirection`, `gauges` |
+| `config/gps.cfg` | main | Known GPS hosts `{ [id] = { label, x, y, z } }` |
+| `config/gps.cfg` | GPS host | The host's own position `{ x, y, z }` |
+| `config/gps_host.cfg` | GPS host | `server`, `modem` |
+| `config/nodes.cfg` | main | Known buildings `{ [id] = { name, pos, posSource } }` |
+| `config/remotes.cfg` | main | Pocket remotes `{ uid, id, label, version, installedAt, lastSeen }`, `next` |
+| `config/reset.cfg` | main | Current reset token |
+| `config/sound.cfg` | all | `enabled`, `speaker`, `volume`, `cooldownSeconds`, `autoActions`, `cues` |
+| `config/node.cfg` | node | `name`, `server`, `modem`, `monitor`, `textScale`, `resetToken`, `pos`, `posOffset` |
+| `config/pocket.cfg` | pocket | `server`, `modem`, `refreshSeconds`, `timeout`, `sort`, `orderCount`, `page` |
+| `data/history/` | main | Stock history tiers + `keys.txt` |
+| `data/displays.dat` | main | Monitor page picks, per-monitor text sizes, and the chart item for unlocked monitors |
+| `data/flow.dat` | node | Per-minute in/out counts |
+| `logs/latest.log` | main, node, GPS | Log. The pocket uses `logs/pocket.log`. |
+| `VERSION` | all | Version token. A change triggers a restart. |
+| `ROLE` | node / GPS / pocket | `node`, `gps` or `pocket` |
+| `SYNCED` | node / GPS / pocket | Version last synced from main |
+| `REMOTE` | pocket | Install token, which matches the remote to main's entry |
+| `config/github.cfg` | main | GitHub updates: `enabled`, `owner`, `repo`, `branch`, `autoApply`, `checkMinutes` |
+| `COMMIT` | main | Commit installed from GitHub |
+| `.update/` | main | GitHub update staging, backup, journal, rollback markers |

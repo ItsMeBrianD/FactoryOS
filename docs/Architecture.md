@@ -1,0 +1,80 @@
+# Architecture
+
+```
+install.lua                 one-line GitHub installer for main (not installed itself)
+startup.lua                 pocket -> apps/pocket.lua, else update boot guard + apps/main.lua
+factoryos/
+  apps/
+    main.lua                main computer: services, monitors, network, terminal menu
+    pocket.lua              pocket remote
+    pocket_update.lua       pocket recovery: re-fetch code from main
+    node.lua                building node
+    gps_host.lua            GPS host
+  core/
+    app.lua                 event loop: on(event), every(s), after(s), invalidate
+    auth.lua                factory key, sign / verify, "Not paired" screen
+    sha256.lua              pure-Lua SHA-256 + HMAC
+    config.lua              /factoryos/config/<name>.cfg load/save with defaults
+    devices.lua             peripheral auto-detect (kinds + scoring)
+    log.lua                 levelled file logger
+    net.lua                 rednet Server / Client (hello, sub, signing)
+    protocol.lua            message shapes + the op / topic reference
+    nodefiles.lua           node / GPS file set, manifests, checksums
+    pocketfiles.lua         pocket file set (FILES + require closure)
+    nodesync.lua            pull changed code from main (sets node / pocket)
+    pocketlink.lua          pocket heartbeat + code sync
+    position.lua            GPS / typed position with offset
+    updater.lua             VERSION watcher -> reboot
+    ghupdate.lua            GitHub update files: which repo paths install, stage, swap, roll back
+    util.lua                helpers
+  adapters/                 thin wrappers over mod peripherals (METHODS tables)
+    stock_ticker.lua  requester.lua  kinetic.lua  speaker.lua  clipboard.lua
+  services/                 state + logic, no drawing
+    stock.lua               snapshots + trends
+    history.lua             tiered stock history on disk
+    actions.lua             actions, address book, runs, orders
+    craft.lua               recipe helpers for craft actions
+    alerts.lua              low-stock thresholds
+    sound.lua               named cues
+    health.lua              gauge polling, lines, alerts
+    gps.lua                 GPS hosts, non-blocking locate, status
+    nodes.lua               building registry + remote gauges
+    building.lua            node side: gauges, ticker, packagers
+    flow.lua                node side: per-minute in/out buckets
+    map.lua                 map entities
+    remotes.lua             pocket remote registry
+    provision.lua           installer floppies + pocket installs
+    codeserver.lua          serves code.manifest / code.file
+    github.lua              main: check GitHub for new commits, download, apply
+    reset.lua               reset all data + node reset token
+    api.lua                 binds services to network ops
+  ui/                       drawing + input
+    screen.lua              double-buffered monitor/terminal, hit-testing
+    scale.lua               auto text scale
+    theme.lua  tabs.lua  list.lua  chart.lua  map_draw.lua  node_status.lua
+    pages.lua               monitor page registry
+    displays.lua            multi-monitor manager, picker, identify, display.* ops
+    menu.lua                terminal menu widgets (page, confirm, prompt, message)
+    menu_registry.lua       terminal menu sections / entries
+    factory_menu.lua  remotes_menu.lua  map_menu.lua  github_menu.lua   registered menu sections
+    action_editor.lua  alert_editor.lua  health_editor.lua  gps_editor.lua
+    picker.lua  number_field.lua  recipe_grid.lua          editor widgets
+    pocket_shell.lua  pocket_menu.lua  pocket_pages.lua    pocket frame, menu, page registry
+  views/
+    pages.lua               registers the monitor pages
+    stock_view  actions_view  health_view  buildings_view  map_view  chart_view  system_view
+    term_menu.lua           main's terminal menu (built-in sections)
+    pocket_pages.lua        registers the pocket pages
+    pocket_stock  pocket_order  pocket_actions  pocket_runlist  pocket_buildings
+    pocket_map  pocket_health  pocket_alerts  pocket_net
+    pocket_runs.lua         pocket send bar / run tracking (not a page)
+  installer/disk_startup.lua  network installer written to floppies
+  tools/probe.lua  tools/clipboard.lua  diagnostics
+```
+
+Conventions:
+- Modules load with `require("core.devices")`. Each app sets `package.path` from its own
+  location.
+- Never hard-code sides. Register a kind in `core/devices.lua` and call
+  `devices.find(kind, cfg.override)`.
+- Use `false` for "auto" in config defaults.

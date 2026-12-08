@@ -1,0 +1,23 @@
+**[Home](Home)**
+
+**Using it**
+- [Hardware](Hardware)
+- [Setup and pairing](Setup-and-Pairing)
+- [Main menu](Main-Menu)
+- [Monitors](Monitors)
+- [Pocket remote](Pocket-Remote)
+
+**Features**
+- [Actions](Actions)
+- [Alerts and sound](Alerts-and-Sound)
+- [Health and GPS](Health-and-GPS)
+- [Buildings, map and history](Map-and-History)
+- [Install and updates](Updates)
+- [Reset all data](Reset-All-Data)
+
+**Reference**
+- [Config files](Config-Files)
+- [Architecture](Architecture)
+- [Network protocol](Network-Protocol)
+- [Extending](Extending)
+- [Development](Development)
