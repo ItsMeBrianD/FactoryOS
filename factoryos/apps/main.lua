@@ -288,6 +288,7 @@ local github = Github.new({
   end,
 })
 require("ui.github_menu").register()
+require("ui.guidebook_menu").register()
 
 ---------------------------------------------------------------------------
 -- Building nodes (apps/node.lua): they report in over the modem and pull

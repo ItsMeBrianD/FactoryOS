@@ -44,6 +44,8 @@ nix shell nixpkgs#lua5_1 -c sh -c 'for t in test/*_test.lua; do echo "== $t"; lu
 | `reset_test.lua` | Reset wipe/restart, node reset token, no reset control on the monitor |
 | `github_test.lua` | GitHub updates with mocked http: up to date, apply, partial / damaged downloads, rate limits, dev checkout, notify only, rollback, config/data untouched |
 
+| `guidebook_test.lua` | In this repo, not the save folder: run `lua test/guidebook_test.lua` from `computer/1`. Printed guide up to date with `docs/`, 25x21 pages, one book (16 pages), contents, page ranges, paper / ink / tray pauses, Quick reference menu keys match the menu |
+
 `DUMP=1` prints rendered screens in the display, menu, map and multimonitor tests.
 `test/monitor_mock.lua` is the shared CC mock.
 
@@ -53,6 +55,9 @@ nix shell nixpkgs#lua5_1 -c sh -c 'for t in test/*_test.lua; do echo "== $t"; lu
   like `[Text](Page-Name)`). Edit it there, then run `scripts/publish-wiki.sh`. That
   clones the wiki repo, replaces its pages with `docs/*.md`, commits and pushes. `docs/` is
   never installed onto computers.
+- **Guidebook:** `docs/guidebook.txt` lists the pages printed in the in-game guidebook
+  (player pages only). After editing one, run `lua scripts/build-guide.lua`, which
+  regenerates `factoryos/guide/guide.lua`. See [Printed guidebook](Guidebook).
 - Per-install state is ignored: `factoryos/config/` (including the key in `auth.cfg`),
   `data/`, `logs/`, `VERSION`, `ROLE`, `SYNCED`, `REMOTE`, `COMMIT` and `.update/`. Never
   commit the key. Config files are written with their defaults on first start.

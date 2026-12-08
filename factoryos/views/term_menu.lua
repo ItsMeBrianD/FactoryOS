@@ -18,7 +18,8 @@
 --   G GPS             GPS hosts (ui/gps_editor.lua)
 --   R Data            reset all data (services/reset.lua)
 --   O Logs            logs/latest.log, scrollable, live
---   Y System          version + update check, reboot, exit to shell
+--   Y System          version + update check, print guidebook (ui/guidebook_menu.lua),
+--                     reboot, exit to shell
 -- A, D, L and H also work from the top menu (the old terminal hotkeys).
 --
 -- ctx (from apps/main.lua): services stock, actions, alerts, sound, health,

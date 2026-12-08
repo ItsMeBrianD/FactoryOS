@@ -1,6 +1,7 @@
 **[Home](Home)**
 
 **Using it**
+- [Quick reference](Quick-Reference)
 - [Hardware](Hardware)
 - [Setup and pairing](Setup-and-Pairing)
 - [Main menu](Main-Menu)
@@ -14,6 +15,7 @@
 - [Buildings, map and history](Map-and-History)
 - [Install and updates](Updates)
 - [Reset all data](Reset-All-Data)
+- [Printed guidebook](Guidebook)
 
 **Reference**
 - [Config files](Config-Files)
