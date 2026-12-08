@@ -44,6 +44,7 @@ nix shell nixpkgs#lua5_1 -c sh -c 'for t in test/*_test.lua; do echo "== $t"; lu
 | `reset_test.lua` | Reset wipe/restart, node reset token, no reset control on the monitor |
 | `github_test.lua` | GitHub updates with mocked http: up to date, apply, partial / damaged downloads, rate limits, dev checkout, notify only, rollback, config/data untouched |
 
+| `peripherals_test.lua` | In this repo: run `lua test/peripherals_test.lua` from `computer/1`. Optional peripherals: snake_case / camelCase types, attach / detach, mod detection + override, chat alerts and commands, players, environment, ME / RS storage, World / Storage pages and pocket World page, Peripherals menu |
 | `guidebook_test.lua` | In this repo, not the save folder: run `lua test/guidebook_test.lua` from `computer/1`. Printed guide up to date with `docs/`, 25x21 pages, one book (16 pages), contents, page ranges, paper / ink / tray pauses, Quick reference menu keys match the menu |
 
 `DUMP=1` prints rendered screens in the display, menu, map and multimonitor tests.

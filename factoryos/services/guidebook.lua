@@ -62,8 +62,15 @@ end
 
 --- Lay the guide out. Returns a list of pages (each HEIGHT lines) and the
 --- table of contents { { title, page } }.
+---
+--- Sections with `mod` (a page marked `[modid]` in docs/guidebook.txt) are
+--- left out unless info.mods[modid] (core/peripherals.lua installedMods()).
 function Guidebook.layout(guide, info)
-  local sections = guide and guide.sections or {}
+  local sections = {}
+  local mods = info and info.mods or {}
+  for _, s in ipairs(guide and guide.sections or {}) do
+    if not s.mod or mods[s.mod] then sections[#sections + 1] = s end
+  end
   local BODY = Guidebook.BODY
 
   -- Front matter: cover, then contents (title + one line per section).

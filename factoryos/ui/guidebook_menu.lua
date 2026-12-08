@@ -43,6 +43,8 @@ function GuidebookMenu.info(ctx)
     commit = commit and commit:sub(1, 7) or nil,
     factory = okAuth and auth.name and auth.name() or nil,
     date = os.day and ("day " .. os.day()) or nil,
+    -- Optional mods' pages print only when the mod is installed.
+    mods = ctx.caps and ctx.caps:installedMods() or {},
   }
 end
 

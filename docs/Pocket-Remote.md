@@ -36,6 +36,7 @@ Taps outside the menu:
 | 7 | Health | Main's gauges worst first, logistics blocks, GPS status and hosts |
 | 8 | Alerts | Firing alerts first (count vs threshold, how long low), then items that are fine |
 | 9 | Net | Link, both computers' versions and speakers (with mute buttons), main's devices and low-stock count |
+| - | World | Only while main has an Advanced Peripherals Player or Environment Detector: weather, daylight, moon, players online (* = near the factory) |
 
 **Order form** (`views/pocket_order.lua`):
 - Count: type digits, `-`/`+` or Left/Right, `[`/`]` for presets, `*`/`/` to double or halve.
