@@ -17,7 +17,7 @@ or `< Back`. The top menu, in order:
 | **G** | GPS | **H** GPS hosts: remove a host by clicking it or with **R**, or by id with **#**. **E** Map entities. **P** Main position (with offset). |
 | **R** | Data | **Reset all data**. It asks twice. It is *only* here, not on monitors, the pocket or the network. |
 | **O** | Logs | `logs/latest.log`, scrollable and live |
-| **Y** | System | **U** check for update, **G** GitHub updates, **R** reboot, **X** exit to shell (asks first) |
+| **Y** | System | **U** check for update, **G** GitHub updates, **P** print the [guidebook](Guidebook), **R** reboot, **X** exit to shell (asks first) |
 
 **A**, **D**, **H** and **L** also work straight from the top menu. The auto-updater
 waits while an editor is open, for at most 5 minutes.

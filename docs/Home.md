@@ -11,6 +11,7 @@ wget run https://raw.githubusercontent.com/ItsMeBrianD/FactoryOS/main/install.lu
 ```
 
 ## Using it
+- [Quick reference](Quick-Reference): the short player guide (also printed as the in-game guidebook)
 - [Hardware](Hardware): which computers and peripherals you need
 - [Setup and pairing](Setup-and-Pairing): main, the factory key, installer floppies, remotes, nodes and GPS hosts
 - [Main menu](Main-Menu): main's terminal management menu and editors
@@ -24,6 +25,7 @@ wget run https://raw.githubusercontent.com/ItsMeBrianD/FactoryOS/main/install.lu
 - [Buildings, map and history](Map-and-History): building nodes, the factory map, stock charts
 - [Install and updates](Updates): the GitHub installer, self-update, rollback and auto-restart
 - [Reset all data](Reset-All-Data): what a reset wipes and what it keeps
+- [Printed guidebook](Guidebook): print the quick reference as an in-game book
 
 ## Reference
 - [Config files](Config-Files): every config and data file, and the computer it lives on

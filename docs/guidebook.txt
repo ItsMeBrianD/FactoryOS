@@ -1,0 +1,5 @@
+# Wiki pages printed in the in-game guidebook (main: Y System > P Print guidebook),
+# in order. Pages not listed here are never printed. Keep it player-facing and
+# within one printed book (16 pages); test/guidebook_test.lua checks both.
+# After editing a listed page, run: lua scripts/build-guide.lua
+Quick-Reference
