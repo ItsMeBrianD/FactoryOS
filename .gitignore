@@ -1,0 +1,11 @@
+.DS_Store
+# Per-install state: never commit (secrets in config/auth.cfg, settings, data).
+factoryos/config/
+factoryos/data
+factoryos/logs
+factoryos/VERSION
+factoryos/ROLE
+factoryos/SYNCED
+factoryos/REMOTE
+factoryos/COMMIT
+factoryos/.update/
