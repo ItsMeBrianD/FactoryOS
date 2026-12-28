@@ -8,12 +8,13 @@
 --                                      (Bits 'n' Tracks CE), whose brake sets
 --                                      the speed. rpm: the speed that comes in.
 --   { gearshift =, invert =, rpm = }   only on, off and reverse: a drill
+--   { clutch =, rpm = }                only on and off: a drill
 --
 -- A brake slows its whole track to 0/15 to 15/15 of the speed that comes in.
 -- `fine` switches between the two nearest steps so that the average is right;
 -- the hull's weight smooths that out. Tunnel hold needs it.
--- The gearshift ignores redstone while a computer sets it, and stays as it was
--- when the computer stops. The brake lets go when the computer shuts down.
+-- Gearshift and clutch ignore redstone while a computer sets them, and stay as
+-- they were when the computer stops. The brake lets go when the computer shuts down.
 --
 --   local m = Motors.new(spec, maxRpm)
 --   m:top()             -- fastest it can turn, or nil when that isn't known yet
@@ -28,6 +29,7 @@ Motors.__index = Motors
 
 Motors.CONTROLLER = "Create_RotationSpeedController"
 Motors.GEARSHIFT = "directional_gearshift"
+Motors.CLUTCH = "create:clutch"
 Motors.COGWHEEL = "flanged_cogwheel"
 Motors.STEPS = 15
 
@@ -41,14 +43,15 @@ function Motors.find(kind)
   return out
 end
 
---- Is this a usable spec?
-function Motors.valid(spec)
-  return type(spec) == "table" and (spec.name or spec.gearshift) ~= nil
+--- The block that starts and stops it: its name, or nil when a spec is no use.
+function Motors.block(spec)
+  if type(spec) ~= "table" then return nil end
+  return spec.name or spec.gearshift or spec.clutch
 end
 
 --- Can it turn both ways at any speed? Tracks have to.
 function Motors.canDrive(spec)
-  return Motors.valid(spec) and (spec.name or spec.brake) ~= nil
+  return Motors.block(spec) ~= nil and (spec.name or spec.brake) ~= nil
 end
 
 function Motors.new(spec, maxRpm)
@@ -65,7 +68,7 @@ function Motors:forget() self.sent, self.rest = {}, 0 end
 
 function Motors:top()
   if self.spec.name then return self.max end
-  local v = speedOf(self.spec.gearshift)
+  local v = speedOf(Motors.block(self.spec))
   if v > 0 then self.input = v end   -- (0 when the engine is off or overstressed)
   return self.input and math.min(self.input, self.max)
 end
@@ -82,7 +85,7 @@ end
 function Motors:change(name, method, value)
   if self.sent[name] == value then return true end
   local ok = send(name, method, value)
-  self.sent[name] = ok and value or nil
+  if ok then self.sent[name] = value else self.sent[name] = nil end
   return ok, name
 end
 
@@ -98,6 +101,10 @@ function Motors:set(rpm, fine)
 
   self:top()
   local input = self.input or 0
+  if s.clutch then
+    self.rpm = rpm ~= 0 and input or 0
+    return self:change(s.clutch, "setEngaged", rpm ~= 0)
+  end
   local steps = input > 0 and math.min(1, math.abs(want) / input) * Motors.STEPS or 0
   local mode = want < 0 and "reverse" or "forward"
   if mode ~= self.mode then
@@ -128,10 +135,10 @@ end
 
 local SETTLE = 0.3   -- seconds for a change to get through to the cogwheels
 
---- Specs for every speed controller and directional gearshift the computer can
---- reach, and a list of texts about gearshifts that can't be used. Each
+--- Specs for every speed controller, directional gearshift and clutch the
+--- computer can reach, and a list of texts about those that can't be used. Each
 --- gearshift turns for a moment, to see which track runs on it. Needs the
---- engine on. Leaves the gearshifts at a stop.
+--- engine on. Leaves the gearshifts and clutches at a stop.
 function Motors.discover()
   local specs, problems = {}, {}
   local function problem(text, ...) problems[#problems + 1] = text:format(...) end
@@ -190,6 +197,30 @@ function Motors.discover()
     end
   end
   for _, name in ipairs(Motors.find(Motors.CONTROLLER)) do specs[#specs + 1] = { name = name } end
+
+  -- Clutches last: one in front of the other parts would cut them off.
+  for _, c in ipairs(Motors.find(Motors.CLUTCH)) do
+    local input, fed = speedOf(c), {}
+    for _, spec in ipairs(specs) do
+      if speedOf(Motors.block(spec)) > 0 then fed[#fed + 1] = Motors.block(spec) end
+    end
+    if input == 0 then
+      problem("No rotation reaches %s. Is the engine on, and not overstressed?", c)
+    elseif not send(c, "setEngaged", false) then
+      problem("%s can't be set. Create: Avionics 0.8.2 or newer is needed.", c)
+    else
+      sleep(SETTLE)
+      local cuts
+      for _, name in ipairs(fed) do cuts = cuts or speedOf(name) == 0 end
+      if cuts then
+        problem("%s cuts off the other parts too, so it's left alone.", c)
+        Motors.restore({ clutch = c })
+        sleep(SETTLE)
+      else
+        specs[#specs + 1] = { clutch = c, rpm = input }
+      end
+    end
+  end
   return specs, problems
 end
 
@@ -203,8 +234,8 @@ end
 
 --- It's not part of the miner: back to its own speed, or to redstone.
 function Motors.restore(spec, before)
-  if spec.gearshift then
-    pcall(peripheral.call, spec.gearshift, "releaseSignal")
+  if not spec.name then
+    pcall(peripheral.call, Motors.block(spec), "releaseSignal")
     if spec.brake then pcall(peripheral.call, spec.brake, "setBrake", 0) end
   elseif type(before) == "number" then
     pcall(peripheral.call, spec.name, "setTargetSpeed", before)

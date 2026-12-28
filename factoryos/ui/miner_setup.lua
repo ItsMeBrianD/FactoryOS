@@ -56,8 +56,8 @@ end
 
 function Setup.tracks(cfg)
   heading("Tracks and drill")
-  if #Motors.find(Motors.CONTROLLER) + #Motors.find(Motors.GEARSHIFT) == 0 then
-    return finish(false, "No Rotation Speed Controller or Directional Gearshift found. "
+  if #Motors.find(Motors.CONTROLLER) + #Motors.find(Motors.GEARSHIFT) + #Motors.find(Motors.CLUTCH) == 0 then
+    return finish(false, "No Rotation Speed Controller, Directional Gearshift or Clutch found. "
       .. "Put an Avionics Controller against this computer.")
   end
   print("Start the engine and keep clear: the miner")
@@ -83,7 +83,7 @@ function Setup.tracks(cfg)
     local motor, before, answer = Motors.new(spec, cfg.maxRpm), Motors.before(spec), nil
     repeat
       print()
-      print(("%d/%d %s turning..."):format(i, #specs, spec.name or spec.gearshift))
+      print(("%d/%d %s turning..."):format(i, #specs, Motors.block(spec)))
       turn(motor)
       answer = ask("[l]eft [r]ight [d]rill [o]ther [a]gain? ", "lrdoa")
     until answer ~= "a"
@@ -93,8 +93,9 @@ function Setup.tracks(cfg)
     elseif part then
       local question = part == "drill" and "Did it turn the right way? [y/n] "
         or "Did that track pull forward? [y/n] "
-      if found[part] then say(colors.orange, "Replaces " .. (found[part].name or found[part].gearshift)) end
-      spec.invert = ask(question, "yn") == "n"
+      if found[part] then say(colors.orange, "Replaces " .. Motors.block(found[part])) end
+      -- A clutch can't reverse, so there is nothing to ask.
+      if not spec.clutch then spec.invert = ask(question, "yn") == "n" end
       found[part] = spec
     else
       Motors.restore(spec, before)

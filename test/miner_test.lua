@@ -467,6 +467,51 @@ test("setup: finds which track runs on which gearshift", function()
   for _, g in pairs(W.gears) do eq(g.mode, "stop") end
 end)
 
+--- The drill on a clutch instead of gearshift gD. cuts: it's in front of the gearshifts, too.
+local function clutchWorld(cuts)
+  gearWorld(64)
+  W.gone.gD, W.gears.gD = true, nil
+  W.engaged, W.calls = true, 0
+  W.extra.clutch = { type = "create:clutch", getSpeed = function() return -64 end,
+    setEngaged = function(on)
+      W.engaged, W.calls = on, W.calls + 1
+      if cuts then W.gears.gL.input, W.gears.gR.input = on and 64 or 0, on and 64 or 0 else W.drill = on and 64 or 0 end
+    end,
+    releaseSignal = function() W.released = true W.extra.clutch.setEngaged(true) end }
+end
+
+test("clutch: runs the drill, and setup finds it", function()
+  clutchWorld()
+  console()
+  W.answers = { "", "l", "y", "r", "y", "d" }
+  local cfg = config({ controllers = {} })
+  eq(Setup.tracks(cfg), true)
+  print = realPrint
+  eq(cfg.controllers.drill.clutch, "clutch") eq(cfg.controllers.drill.rpm, 64) eq(cfg.controllers.left.gearshift, "gL")
+  eq(W.engaged, false, "off after setup")
+  W.chan, W.calls = { [DRILL] = 15 }, 0
+  local from = W.t
+  W.onTick = function()
+    if W.t > from + 1 and W.t < from + 2 then eq(W.engaged, true) end
+    if W.t > from + 2 then W.chan = {} end
+    if W.t > from + 2.5 then eq(W.engaged, false) end
+  end
+  run(4, cfg)
+  assert(W.calls <= 5, "only set when it changes: " .. W.calls)
+end)
+
+test("clutch: one in front of the tracks is left alone, and can't drive a track", function()
+  clutchWorld(true)
+  console()
+  W.answers = { "", "l", "y", "r", "y" }
+  local cfg = config({ controllers = {} })
+  eq(Setup.tracks(cfg), true)
+  print = realPrint
+  eq(cfg.controllers.drill, nil) eq(W.released, true) eq(W.engaged, true)
+  assert(table.concat(W.log, " "):find("clutch cuts off", 1, true))
+  eq(Drive.new({ cfg = config({ controllers = { left = { clutch = "clutch" }, right = { clutch = "clutch" } } }) }):status().missing, "tracks")
+end)
+
 test("setup: says what is wrong with a gearshift", function()
   local function problems(answer, prepare)
     gearWorld(64)
