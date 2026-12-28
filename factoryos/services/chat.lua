@@ -19,6 +19,10 @@
 --   sendMessageToPlayer(message, username[, prefix, ...])
 --   sendToastToPlayer(message, title, username[, prefix, ...])
 --   event "chat": username, message, uuid, isHidden, messageUtf8
+-- 0.8 (from its source) takes an options table instead and has no *ToPlayer:
+--   sendMessage(message, { player, prefix, range })
+--   sendToast({ player, title, message, prefix, range })
+--   event "chat": uuid, username, message, isHidden, messageUtf8
 -- Each send returns true, or nil + error (e.g. its cooldown), so messages go
 -- out from a queue, one per second, and a failed one is retried once.
 
@@ -78,6 +82,9 @@ function Chat:notice(level, text)
   self:send(text, to, to and self.cfg.toast and self.cfg.prefix or nil)
 end
 
+--- Advanced Peripherals 0.8's Chat Box (options tables)?
+local function newApi(box) return box.sendMessageToPlayer == nil end
+
 --- Send one queued message (called every second).
 function Chat:tick()
   local msg = self.queue[1]
@@ -87,7 +94,15 @@ function Chat:tick()
   local prefix = self.cfg.prefix or "FactoryOS"
   local range = tonumber(self.cfg.range) or nil
   local ok, res, err
-  if msg.to and msg.title and box.sendToastToPlayer then
+  if newApi(box) then
+    local opts = { player = msg.to, prefix = prefix, range = range }
+    if msg.to and msg.title and box.sendToast then
+      opts.title, opts.message = msg.title, msg.text
+      ok, res, err = pcall(box.sendToast, opts)
+    else
+      ok, res, err = pcall(box.sendMessage, msg.text, opts)
+    end
+  elseif msg.to and msg.title and box.sendToastToPlayer then
     ok, res, err = pcall(box.sendToastToPlayer, msg.text, msg.title, msg.to, prefix, nil, nil, range)
   elseif msg.to then
     ok, res, err = pcall(box.sendMessageToPlayer, msg.text, msg.to, prefix, nil, nil, range)
@@ -179,7 +194,9 @@ function Chat:answer(args)
 end
 
 --- CC "chat" event: username, message, uuid, isHidden.
-function Chat:event(_, user, message)
+function Chat:event(_, user, message, third)
+  local box = self:box()
+  if box and newApi(box) then user, message = message, third end   -- uuid comes first
   if not (self.cfg.enabled and self.cfg.commands) then return end
   local cmd = tostring(self.cfg.command or "fos"):lower()
   local text = tostring(message or "")

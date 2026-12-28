@@ -360,6 +360,30 @@ test("chat commands: $fos stock / status / help, private answers, allow list", f
   chat:stop()
 end)
 
+test("Advanced Peripherals 0.8: chat options tables, uuid-first event, getMoon", function()
+  reset()
+  local sent = {}
+  attach("chat_box_0", { "chat_box" }, {
+    sendMessage = function(msg, o) assert(type(o) == "table"); sent[#sent + 1] = { msg = msg, o = o }; return true end,
+    sendToast = function(o) sent[#sent + 1] = { toast = true, o = o }; return true end,
+  })
+  attach("environment_detector_0", { "environment_detector" }, { getMoon = function() return 4, "New moon" end })
+  cfgStore.chat = { range = 50 }
+  local inst = newCaps({ stock = stockWith({ { name = "minecraft:cobblestone", displayName = "Cobblestone", count = 9 } }) })
+  inst:scan()
+  local chat = inst:active("ap.chat")
+  chat:notice("error", "Oakton is under raid!"); inst:tick()
+  eq(sent[1].msg, "Oakton is under raid!"); eq(sent[1].o.prefix, "FactoryOS"); eq(sent[1].o.range, 50)
+  eq(sent[1].o.player, nil)
+  inst:event("chat", "some-uuid", "Steve", "$fos stock cobble", true); inst:tick()
+  eq(sent[2].msg, "Cobblestone: 9"); eq(sent[2].o.player, "Steve")
+  chat.cfg.player, chat.cfg.toast = "Brian", true
+  chat:notice("warn", "Low copper"); inst:tick()
+  eq(sent[3].toast, true); eq(sent[3].o.message, "Low copper"); eq(sent[3].o.player, "Brian")
+  eq(inst:active("ap.environment"):snapshot().moon, "New moon")
+  chat:stop()
+end)
+
 ---------------------------------------------------------------------------
 -- Players, environment, storage
 ---------------------------------------------------------------------------
