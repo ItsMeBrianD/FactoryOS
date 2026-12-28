@@ -1,7 +1,7 @@
 -- views/pocket_order.lua
 -- Pocket "Order" form: send N of one stock item to an address, using the
 -- main computer's orders.place op (tracked like an action there: status,
--- sounds, ticker address reset). Opened from the Stock and Order pages.
+-- sounds, ticker address reset). Opened from the Stock page.
 --
 --   touch: [-] [+] and presets set the count, tap an address, [Send]/[Cancel]
 --   keys:  0-9 type count, Bksp delete, Left/Right or - + adjust by 1,

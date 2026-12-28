@@ -5,12 +5,8 @@
 -- installer (core/pocketfiles.lua) finds them in apps/pocket.lua's requires.
 
 local pages = require("ui.pocket_pages")
-local Stock = require("views.pocket_stock")
 
-pages.register({ id = "stock", label = "Stock", order = 10, view = Stock })
--- Order: the stock list where one tap opens the order form.
-pages.register({ id = "order", label = "Order", order = 20,
-  view = { new = function(ctx) return Stock.new(ctx, { quickOrder = true }) end } })
+pages.register({ id = "stock", label = "Stock", order = 10, view = require("views.pocket_stock") })
 pages.register({ id = "actions", label = "Actions", order = 30, view = require("views.pocket_actions") })
 pages.register({ id = "runs", label = "Runs", order = 40, view = require("views.pocket_runlist") })
 pages.register({ id = "buildings", label = "Buildings", order = 50, view = require("views.pocket_buildings") })

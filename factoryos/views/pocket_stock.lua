@@ -1,7 +1,6 @@
 -- views/pocket_stock.lua
 -- Pocket "Stock" page: searchable, sortable stock list. Tap an item, tap
 -- it again (or Enter / o) to order it (views/pocket_order.lua).
--- With opts.quickOrder (the "Order" page) one tap opens the order form.
 
 local util = require("core.util")
 local List = require("ui.list")
@@ -23,13 +22,10 @@ StockTab.__index = StockTab
 StockTab.title = "Stock"
 
 --- ctx: shared pocket context (see apps/pocket.lua)
---- opts.quickOrder: one tap (or Enter) on an item opens the order form
-function StockTab.new(ctx, opts)
-  opts = opts or {}
+function StockTab.new(ctx)
   local self = setmetatable({
     ctx = ctx,
-    quickOrder = opts.quickOrder or false,
-    items = List.new({ id = opts.quickOrder and "oq" or "stock" }),
+    items = List.new({ id = "stock" }),
     query = "",
     searching = false,
     sort = ctx.cfg.sort or "count",
@@ -153,8 +149,6 @@ function StockTab:drawToolbar(s, y)
   local label
   if self.query ~= "" or self.searching then
     label = "/" .. self.query
-  elseif self.quickOrder then
-    label = "/ find, tap to order"
   elseif self.items.selected then
     label = "Enter=order /=find"   -- key hint while an item is selected
   else
@@ -203,7 +197,6 @@ function StockTab:status()
     return util.truncate(item.displayName, 14) .. " " .. thousands(item.count) .. d
   end
   if self.searching then return "Type to filter, Enter=pick" end
-  if self.quickOrder and self.ctx.data.stock then return "Tap an item to order it" end
   local data = self.ctx.data.stock
   if not data then return nil end
   local shown = #self.items.rows
@@ -234,8 +227,7 @@ function StockTab:touch(id)
   end
   local index = self.items:touch(id)
   if index then
-    if self.items.selected == index or self.quickOrder then
-      self.items:select(index)
+    if self.items.selected == index then
       self:openOrder()               -- tap again to order
     else
       self.items:select(index)
