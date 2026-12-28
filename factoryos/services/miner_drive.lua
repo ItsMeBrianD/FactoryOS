@@ -24,11 +24,10 @@ local Drive = {}
 Drive.__index = Drive
 
 Drive.RETRY_SECONDS = 2
-Drive.PARTS = { "left", "right", "drill" }
 
 Drive.DEFAULTS = {
   inputs = {},          -- control -> cable bus channel (services/miner_controls.lua)
-  controllers = {},     -- left / right / drill -> motor (services/miner_motors.lua)
+  controllers = {},     -- left / right / drill, drill2, ... -> motor (services/miner_motors.lua)
   drive = 64,           -- track rpm at full throttle
   turn = 48,            -- track rpm added / taken away at full steering
   maxRpm = 256,
@@ -71,15 +70,17 @@ end
 -- Speeds
 ---------------------------------------------------------------------------
 
---- Set { left =, right =, drill = } in rpm; only changes are sent. fine:
+--- Set { left =, right =, drill = } in rpm (every drill gets the same); only
+--- changes are sent. fine:
 --- see Motors:set. Returns the name of a part that didn't take it, or nil.
 function Drive:apply(targets, fine)
   local jobs, failed = {}, nil
-  for id, rpm in pairs(targets) do
-    local part = self.parts[id]
-    if part then
+  for id, part in pairs(self.parts) do
+    local kind = id:match("^%a+")
+    local rpm = targets[kind]
+    if rpm then
       jobs[#jobs + 1] = function()
-        local ok, name = part:set(rpm, fine and id ~= "drill")
+        local ok, name = part:set(rpm, fine and kind ~= "drill")
         if not ok then failed = name end
       end
     end

@@ -500,6 +500,33 @@ test("clutch: runs the drill, and setup finds it", function()
   assert(W.calls <= 5, "only set when it changes: " .. W.calls)
 end)
 
+test("clutch: one per drill head, switched together", function()
+  clutchWorld()
+  local on = {}
+  for _, name in ipairs({ "clutch", "clutch2" }) do
+    on[name] = true
+    W.extra[name] = { type = "create:clutch", getSpeed = function() return 64 end,
+      setEngaged = function(v) on[name] = v end, releaseSignal = function() end }
+  end
+  W.extra.odd = { type = "create_connected:inverted_clutch", getSpeed = function() return 64 end }
+  console()
+  W.answers = { "", "l", "y", "r", "y", "d", "d" }
+  local cfg = config({ controllers = {} })
+  eq(Setup.tracks(cfg), true)
+  print = realPrint
+  eq(cfg.controllers.drill.clutch, "clutch") eq(cfg.controllers.drill2.clutch, "clutch2")
+  assert(table.concat(W.log, " "):find("odd only follows redstone", 1, true))
+  eq(on.clutch or on.clutch2, false, "both off after setup")
+  W.chan = { [DRILL] = 15 }
+  local from = W.t
+  W.onTick = function()
+    if W.t > from + 1 and W.t < from + 2 then eq(on.clutch and on.clutch2, true, "both on") end
+    if W.t > from + 2 then W.gone.clutch = true end   -- one breaks off: the other stops
+    if W.t > from + 3 then eq(on.clutch2, false) assert(W.drive.error:find("clutch"), "says so") end
+  end
+  run(4, cfg)
+end)
+
 test("clutch: one in front of the tracks is left alone, and can't drive a track", function()
   clutchWorld(true)
   console()

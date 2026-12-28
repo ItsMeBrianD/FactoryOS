@@ -4,7 +4,7 @@
 --
 --   Setup.tracks(cfg)     finds what can turn the tracks (services/miner_motors.lua),
 --                         spins each for a moment and asks what moved: left
---                         track, right track or drill
+--                         track, right track or drill (there can be more drills)
 --   Setup.controls(cfg)   asks for each control in turn and finds the cable bus
 --                         channel that moved, so nobody has to type channels
 --
@@ -56,7 +56,8 @@ end
 
 function Setup.tracks(cfg)
   heading("Tracks and drill")
-  if #Motors.find(Motors.CONTROLLER) + #Motors.find(Motors.GEARSHIFT) + #Motors.find(Motors.CLUTCH) == 0 then
+  if #Motors.find(Motors.CONTROLLER) + #Motors.find(Motors.GEARSHIFT) + #Motors.find(Motors.CLUTCH)
+    + #Motors.find(Motors.INVERTED_CLUTCH) == 0 then
     return finish(false, "No Rotation Speed Controller, Directional Gearshift or Clutch found. "
       .. "Put an Avionics Controller against this computer.")
   end
@@ -88,11 +89,17 @@ function Setup.tracks(cfg)
       answer = ask("[l]eft [r]ight [d]rill [o]ther [a]gain? ", "lrdoa")
     until answer ~= "a"
     local part = PART[answer]
-    if part and part ~= "drill" and not Motors.canDrive(spec) then
+    if part == "drill" and found.drill then   -- one more: drill2, drill3, ...
+      local n = 2
+      while found["drill" .. n] do n = n + 1 end
+      part = "drill" .. n
+    end
+    local track = part == "left" or part == "right"
+    if track and not Motors.canDrive(spec) then
       say(colors.orange, "Can't set that track's speed. It needs a track from Bits 'n' Tracks CE 3.2.0 or newer, or a Rotation Speed Controller.")
     elseif part then
-      local question = part == "drill" and "Did it turn the right way? [y/n] "
-        or "Did that track pull forward? [y/n] "
+      local question = track and "Did that track pull forward? [y/n] "
+        or "Did it turn the right way? [y/n] "
       if found[part] then say(colors.orange, "Replaces " .. Motors.block(found[part])) end
       -- A clutch can't reverse, so there is nothing to ask.
       if not spec.clutch then spec.invert = ask(question, "yn") == "n" end
