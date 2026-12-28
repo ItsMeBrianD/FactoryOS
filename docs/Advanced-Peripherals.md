@@ -37,17 +37,25 @@ distance from the line, cargo, fuel and warnings. Switch it off with **Miner nea
 
 A building needs a position on the map to get a marker.
 
-**Finding ancient debris:** add a **Geo Scanner** to the glasses. In the Nether, debris
-within 16 blocks glows through walls, the closest five with their distance. Debris you
-passed stays marked until you leave the Nether, and disappears once dug out. It works
-without main or GPS. Switch it off with **Find ancient debris**.
+**Finding ores and other blocks:** add a **Geo Scanner** to the glasses. Blocks you pick
+within 16 blocks glow through walls, the closest with their distance. It works without main
+or GPS. On the glasses' own screen, open **Block finder**:
+
+- Tap a block to switch it on or off (or Up/Down and Enter). Ancient debris starts switched
+  on and is only looked for in the Nether.
+- Type to search. It knows common ores, sculk shriekers, sculk sensors and spawners, plus
+  every block it has scanned near you. **Any "..."** finds all blocks with that text in
+  their id.
+- Tap the colored square (or Left/Right) to change a block's color. **Glow strength** goes
+  from 5% to 60%.
+- Finds you passed stay marked until you change dimension, and disappear once dug out.
 
 - Needs Advanced Peripherals **0.8.2a or newer** (older versions draw differently).
 - Machine problems are marked after 6 s (`markerDelay`), offline buildings at once.
   Warnings (high stress) show in the corner, and get a marker only with **Warnings too**.
 - Markers show only in the factory's dimension. If that isn't the overworld, stand in the
   factory and tap **Factory is in**.
-- Debris: the glasses scan again after you walk 6 blocks, or every 3 s next to debris. If
+- Finder: the glasses scan again after you walk 6 blocks, or every 5 s next to a find. If
   the server allows a smaller range, or charges fuel for 16, they use the free 8 blocks.
 - They only read from main. Code, pairing and updates work as for a pocket remote, and
   they are listed under **P** Remotes.

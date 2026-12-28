@@ -203,25 +203,33 @@ test("markers: warnings, unknown positions, other dimensions, hidden overlay", f
 end)
 
 ---------------------------------------------------------------------------
--- Ancient debris
+-- Block finder
 ---------------------------------------------------------------------------
 
-local OreFinder = require("services.ore_finder")
+local BlockFinder = require("services.block_finder")
+local FinderPage = require("ui.glasses_finder")
 
--- A Nether with debris at `blocks` ("x,y,z" -> true), scanned like the mod
--- does: a cube around the eyes' block, offsets from the eyes to block centres.
+local DEBRIS = "minecraft:ancient_debris"
+
+-- A world with `blocks` ("x,y,z" -> block id), scanned like the mod does: a
+-- cube around the eyes' block, offsets from the eyes to block centres, tags
+-- with the registry in front.
+local TAGS = { ["minecraft:deepslate_diamond_ore"] = "c:ores/diamond", ["minecraft:diamond_ore"] = "c:ores/diamond",
+  ["mekanism:tin_ore"] = "c:ores/tin", ["minecraft:coal_ore"] = "c:ores/coal" }
 local function newScanner(blocks, where)
   local s = { scans = 0, limit = 16 }
   s.scanBlocks = function(r)
     s.scans = s.scans + 1
     if r > s.limit then return nil, "Radius is exceed max value" end
     local e = where()
-    local out = { { name = "minecraft:netherrack", x = 0.1, y = -1, z = 0.2 } }
-    for key in pairs(blocks) do
+    local out = { { name = "minecraft:netherrack", x = 0.1, y = -1, z = 0.2, tags = {} } }
+    for key, id in pairs(blocks) do
       local x, y, z = key:match("(%-?%d+),(%-?%d+),(%-?%d+)")
       x, y, z = tonumber(x), tonumber(y), tonumber(z)
       if math.max(math.abs(x - math.floor(e.x)), math.abs(y - math.floor(e.y)), math.abs(z - math.floor(e.z))) <= r then
-        out[#out + 1] = { name = "minecraft:ancient_debris", x = x + 0.5 - e.x, y = y + 0.5 - e.y, z = z + 0.5 - e.z }
+        local tags = {}
+        if TAGS[id] then tags = { ["minecraft:block/c:ores"] = true, ["minecraft:block/" .. TAGS[id]] = true } end
+        out[#out + 1] = { name = id, tags = tags, x = x + 0.5 - e.x, y = y + 0.5 - e.y, z = z + 0.5 - e.z }
       end
     end
     if s.after then s.after() end
@@ -237,11 +245,27 @@ local function keysOf(finder)
   return table.concat(out, " ")
 end
 
-test("debris: exact blocks, also at negative positions and while walking", function()
+local function finderFor(cfg, dimension)
+  local f = BlockFinder.new()
+  f:look(BlockFinder.active(cfg or BlockFinder.defaults(), dimension or "minecraft:the_nether"))
+  return f
+end
+local function preset(key)
+  for _, t in ipairs(BlockFinder.PRESETS) do if t.key == key then return t end end
+end
+local function labels(targets)
+  local out = {}
+  for _, t in ipairs(targets) do out[#out + 1] = t.label end
+  return table.concat(out, "|")
+end
+local HERE = { x = 0.5, y = 16, z = 0.5 }
+local function here() return HERE end
+
+test("finder: exact blocks, also at negative positions and while walking", function()
   local eye = { x = -10.3, y = 16.62, z = -7.99 }
-  local blocks = { ["-15,14,-8"] = true, ["-1,20,3"] = true, ["40,14,0"] = true }
+  local blocks = { ["-15,14,-8"] = DEBRIS, ["-1,20,3"] = DEBRIS, ["40,14,0"] = DEBRIS }
   local s = newScanner(blocks, function() return eye end)
-  local f = OreFinder.new()
+  local f = finderFor()
   f:scan(s, function() return eye end, 0)
   eq(keysOf(f), "-1,20,3 -15,14,-8")
   s.after = function() eye = { x = eye.x + 0.5, y = eye.y, z = eye.z - 0.5 } end   -- sprinting
@@ -250,13 +274,14 @@ test("debris: exact blocks, also at negative positions and while walking", funct
   local n = f:nearest(eye, 1)
   eq(#n, 1)
   eq(n[1].x, -15)
+  eq(#f:nearest(eye), 2)
 end)
 
-test("debris: dug out disappears, out of range is remembered", function()
+test("finder: dug out disappears, out of range is remembered", function()
   local eye = { x = 0.5, y = 16, z = 0.5 }
   local function where() return eye end
-  local blocks = { ["3,15,0"] = true, ["-14,15,0"] = true }
-  local s, f = newScanner(blocks, where), OreFinder.new()
+  local blocks = { ["3,15,0"] = DEBRIS, ["-14,15,0"] = DEBRIS }
+  local s, f = newScanner(blocks, where), finderFor()
   f:scan(s, where, 0)
   blocks["3,15,0"] = nil
   eye = { x = 8.5, y = 16, z = 0.5 }
@@ -264,50 +289,153 @@ test("debris: dug out disappears, out of range is remembered", function()
   eq(keysOf(f), "-14,15,0")
 end)
 
-test("debris: scans only when that can tell something new", function()
-  local eye = { x = 0.5, y = 16, z = 0.5 }
-  local function where() return eye end
+test("finder: scans only when that can tell something new", function()
   local blocks = {}
-  local s, f = newScanner(blocks, where), OreFinder.new()
-  eq(f:due(eye, 0), true, "first")
-  f:scan(s, where, 0)
-  eq(f:due(eye, 100), false, "standing still")
+  local s, f = newScanner(blocks, here), finderFor()
+  eq(f:due(HERE, 0), true, "first")
+  f:scan(s, here, 0)
+  eq(f:due(HERE, 100), false, "standing still")
   eq(f:due({ x = 9, y = 16, z = 0 }, 1), false, "too soon")
   eq(f:due({ x = 9, y = 16, z = 0 }, 4), true, "moved")
-  blocks["2,16,0"] = true
-  f:scan(s, where, 10)
-  eq(f:due(eye, 14), true, "next to debris")
+  blocks["2,16,0"] = DEBRIS
+  f:scan(s, here, 10)
+  eq(f:due(HERE, 14), false, "next to debris, just looked")
+  eq(f:due(HERE, 16), true, "next to debris")
 end)
 
-test("debris: falls back to the free range, a cooldown is no error", function()
-  local eye = { x = 0.5, y = 16, z = 0.5 }
-  local function where() return eye end
-  local s, f = newScanner({ ["5,16,0"] = true }, where), OreFinder.new()
+test("finder: falls back to the free range, a cooldown is no error", function()
+  local s, f = newScanner({ ["5,16,0"] = DEBRIS }, here), finderFor()
   s.limit = 8
-  eq(f:scan(s, where, 0), false)
+  eq(f:scan(s, here, 0), false)
   assert(f.error)
-  eq(f:due(eye, 4), true)
-  eq(f:scan(s, where, 4), true)
+  eq(f:due(HERE, 4), true)
+  eq(f:scan(s, here, 4), true)
   eq(keysOf(f), "5,16,0")
   eq(f.error, nil)
-  f:scan({ scanBlocks = function() return nil, "scanBlocks is on cooldown" end }, where, 8)
+  f:scan({ scanBlocks = function() return nil, "scanBlocks is on cooldown" end }, here, 8)
   eq(f.error, nil)
   eq(f.radius, 8)
 end)
 
-test("debris: drawn on the block, with a line in the corner, without main too", function()
-  local eye = { x = 0.5, y = 16, z = 0.5 }
-  local view = { eye = eye, dimension = "minecraft:the_nether",
-    finder = { ores = { { x = 3, y = 15, z = -4, distance = 5.4 } } } }
+test("finder: ores in any stone, shriekers, and debris only in the Nether", function()
+  local cfg = BlockFinder.defaults()
+  eq(#BlockFinder.active(cfg, "minecraft:overworld"), 0)
+  eq(#BlockFinder.active(cfg, nil), 0)
+  BlockFinder.toggle(cfg, preset("diamond"))
+  BlockFinder.toggle(cfg, preset("shrieker"))
+  local s = newScanner({ ["1,16,0"] = "minecraft:deepslate_diamond_ore", ["2,16,0"] = "minecraft:diamond_ore",
+    ["3,16,0"] = "minecraft:sculk_shrieker", ["4,16,0"] = "mekanism:tin_ore" }, here)
+  local f = finderFor(cfg, "minecraft:overworld")
+  f:scan(s, here, 0)
+  eq(keysOf(f), "1,16,0 2,16,0 3,16,0")
+  eq(f.found["2,16,0"].target.key, "diamond")
+  -- Switching one off drops its finds and looks again.
+  BlockFinder.toggle(cfg, preset("diamond"))
+  f:look(BlockFinder.active(cfg, "minecraft:overworld"))
+  eq(keysOf(f), "3,16,0")
+  eq(f:due(HERE, 4), true)
+  cfg.on = false
+  eq(#BlockFinder.active(cfg, "minecraft:overworld"), 0)
+end)
+
+test("finder: search offers presets, blocks seen nearby and any name", function()
+  local cfg = BlockFinder.defaults()
+  local f = finderFor(cfg)
+  eq(labels(f:search(cfg, "SCULK")), 'Sculk shrieker|Sculk sensor|Any "sculk"')
+  eq(labels(f:search(cfg, "ti")), "")
+  f:scan(newScanner({ ["1,16,0"] = "mekanism:tin_ore", ["1,17,0"] = "create:brass_casing" }, here), here, 0)
+  local tin = f:search(cfg, "tin")[1]
+  eq(tin.label, "Tin ore")
+  eq(tin.tag, "c:ores/tin")
+  eq(f:search(cfg, "brass c")[1].id, "create:brass_casing")
+  -- On: joins the list and is found. Off: leaves it again.
+  BlockFinder.toggle(cfg, tin)
+  eq(#f:search(cfg, ""), #BlockFinder.PRESETS + 1)
+  f:look(BlockFinder.active(cfg, "minecraft:overworld"))
+  f:scan(newScanner({ ["1,16,0"] = "mekanism:tin_ore" }, here), here, 5)
+  eq(keysOf(f), "1,16,0")
+  BlockFinder.toggle(cfg, tin)
+  eq(#cfg.added, 0)
+  eq(cfg.targets[tin.key], nil)
+  -- Text that Lua patterns would trip over.
+  f:search(cfg, "%[a")
+  local any = f:search(cfg, "brass_c")
+  BlockFinder.toggle(cfg, any[#any])
+  f:look(BlockFinder.active(cfg, "minecraft:overworld"))
+  f:scan(newScanner({ ["1,17,0"] = "create:brass_casing" }, here), here, 9)
+  eq(keysOf(f), "1,17,0")
+end)
+
+test("finder: common blocks are capped and don't hide rare ones", function()
+  local cfg = BlockFinder.defaults()
+  BlockFinder.toggle(cfg, preset("coal"))
+  BlockFinder.toggle(cfg, preset("diamond"))
+  local blocks = { ["14,16,0"] = "minecraft:diamond_ore" }
+  for x = -5, 5 do for y = 11, 21 do for z = -5, 5 do blocks[x .. "," .. y .. "," .. z] = "minecraft:coal_ore" end end end
+  local f = finderFor(cfg, "minecraft:overworld")
+  f:scan(newScanner(blocks, here), here, 0)
+  local c = settings({ finder = cfg })
+  local view = { finds = f:nearest(HERE), several = true }
+  eq(#view.finds, BlockFinder.MAX_EACH + 1)
+  local boxes, diamond = 0, nil
+  for _, i in ipairs(hud.finds(view, c, HERE)) do
+    if i.type == "Box" then boxes = boxes + 1 end
+    if i.key == "far14,16,0" then diamond = i.props.content end
+  end
+  eq(boxes, 24)
+  eq(diamond, "Diamond ore 14m")
+  eq(texts(hud.finderLines(view, c)), "Coal ore: 200+, nearest 1m|Diamond ore: 1, nearest 14m")
+end)
+
+test("finder: drawn on the block in its colour and strength, without main too", function()
+  local cfg = settings()
+  cfg.finder.opacity = 0.1
+  cfg.finder.colours.debris = "cyan"
+  local view = { eye = HERE, dimension = "minecraft:the_nether",
+    finder = { finds = { { x = 3, y = 15, z = -4, distance = 5.4, target = preset("debris") } } } }
   local items = {}
-  for _, i in ipairs(hud.items({ online = false }, settings(), view, {})) do items[i.key] = i.props end
-  local box = items["ore3,15,-4"]
+  for _, i in ipairs(hud.items({ online = false }, cfg, view, {})) do items[i.key] = i.props end
+  local box = items["find3,15,-4"]
   eq(box.x, 3.5) eq(box.y, 15.5) eq(box.z, -3.5) eq(box.depthTest, false)
+  eq(box.opacity, 0.1) eq(box.color, 0x33cccc)
   eq(items["far3,15,-4"].content, "5m")
   eq(items.line1.content, "Ancient debris: 1, nearest 5m")
   eq(items.line2.content, "No link to main")
-  view.finder = { ores = {} }
-  eq(hud.items({ online = false }, settings(), view, {})[2].props.content, "No ancient debris nearby")
+  view.finder = { finds = {} }
+  eq(hud.items({ online = false }, cfg, view, {})[2].props.content, "Finder: nothing nearby")
+end)
+
+test("finder page: colours, glow, search and going back", function()
+  local cfg, saves, back = BlockFinder.defaults(), 0, 0
+  local p = FinderPage.new({ cfg = cfg, finder = BlockFinder.new(),
+    save = function() saves = saves + 1 end, back = function() back = back + 1 end })
+  p:open()
+  p:key("enter")
+  eq(cfg.on, false)
+  p:key("down") p:key("right")
+  eq(cfg.opacity, 0.3)
+  p:key("left") p:key("left") p:key("left") p:key("left") p:key("left")
+  eq(cfg.opacity, 0.6, "wraps around")
+  p:key("down") p:key("right")
+  eq(cfg.colours.debris, "red")
+  p:key("left") p:key("left")
+  eq(cfg.colours.debris, "lightGray")
+  p:touch({ index = 4 })
+  eq(cfg.targets.diamond, true)
+  p:touch({ index = 4, part = "colour" })
+  eq(cfg.colours.diamond, "cyan")
+  for ch in ("shr"):gmatch(".") do p:char(ch) end
+  p:key("enter")
+  eq(cfg.targets.shrieker, true)
+  local before = saves
+  p:key("up") p:key("down")
+  eq(saves, before, "moving saves nothing")
+  p:key("backspace") p:key("backspace", true) p:key("backspace", true) p:key("backspace", true)
+  eq(p.query, "")
+  eq(back, 0, "holding it down doesn't leave")
+  p:key("backspace")
+  p:touch("back")
+  eq(back, 2)
 end)
 
 ---------------------------------------------------------------------------
@@ -371,7 +499,8 @@ test("remotes get the glasses app and everything it needs", function()
     have[p] = true
   end
   for _, p in ipairs({ "apps/glasses.lua", "apps/pocket.lua", "adapters/glasses.lua", "ui/hud.lua",
-      "ui/overlay.lua", "ui/glasses_settings.lua", "services/ore_finder.lua" }) do assert(have[p], p) end
+      "ui/overlay.lua", "ui/glasses_settings.lua", "services/block_finder.lua",
+      "ui/glasses_finder.lua" }) do assert(have[p], p) end
 end)
 
 test("startup picks the app for the computer it runs on", function()
@@ -397,7 +526,7 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
   local m = newModule()
   local worn, saved, printed = true, {}, {}
   local dimension = "minecraft:overworld"
-  local scanner = newScanner({ ["4,60,0"] = true }, function()
+  local scanner = newScanner({ ["4,60,0"] = DEBRIS, ["6,60,0"] = "minecraft:sculk_shrieker" }, function()
     return { x = m.eye[1], y = m.eye[2], z = m.eye[3] } end)
   local fsMock = ioFs()
   fsMock.combine = function(a, b) return ((a .. "/" .. b):gsub("//+", "/")) end
@@ -418,7 +547,7 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
   }
   local rows = {}
   local x, y = 1, 1
-  term = { getSize = function() return 39, 13 end, clear = function() end, isColour = function() return true end,
+  term = { getSize = function() return 39, 13 end, clear = function() for i in pairs(rows) do rows[i] = nil end end, isColour = function() return true end,
     setCursorPos = function(a, b) x, y = a, b end, setBackgroundColor = function() end,
     setTextColor = function() end, setVisible = function() end,
     write = function(s)
@@ -461,7 +590,7 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
     ["core.auth"] = { init = function() return {} end },
     ["core.log"] = { init = function() end, info = function() end, warn = function() end,
       error = function(f, ...) printed[#printed + 1] = f:format(...) end },
-    ["core.config"] = { init = function() end, load = function(_, d) cfgStore = d return d end,
+    ["core.config"] = { init = function() end, load = function(_, d) cfgStore = d d.debris = true return d end,
       save = function(_, d) saved = d end },
     ["core.updater"] = { CHECK_SECONDS = 10, NOTICE_SECONDS = 3, new = function() return { check = function() end } end },
     ["core.pocketlink"] = { new = function() return { tick = function() end } end },
@@ -523,8 +652,9 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
   send("glasses_key_pressed", "key.keyboard.g", 100)
   assert(m.texts(true)["3 problems, 1 low"], "shown again")
 
-  -- Row 3 is "Corner display": tapping it moves the panel.
-  send("mouse_click", 1, 5, 3)
+  eq(saved.debris, nil, "old setting moved")
+  -- Row 4 is "Corner display": tapping it moves the panel.
+  send("mouse_click", 1, 5, 4)
   eq(cfgStore.corner, "top-right")
   run(1)
   assert(m.texts(true)["3 problems, 1 low"].props.x > 240, "moved right")
@@ -547,10 +677,33 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
   run(5)
   assert(m.texts(false).Smelter and not m.texts(false)["6m"], "back home")
 
+  -- The finder page: search for shriekers and switch them on.
+  send("mouse_click", 1, 5, 2)
+  run(1)
+  assert(rows[2]:find("Type to search"), rows[2])
+  assert(rows[5]:find("Ancient debris"), rows[5])
+  for ch in ("shriek"):gmatch(".") do send("char", ch) end
+  run(1)
+  assert(rows[2]:find("Search: shriek_", 1, true), rows[2])
+  assert(rows[3]:find("Sculk shrieker") and rows[3]:find("off"), rows[3])
+  send("key", "enter", false)
+  run(5)
+  assert(rows[3]:find("on"), rows[3])
+  eq(saved.finder.targets.shrieker, true)
+  assert(m.texts(true)["Sculk shrieker: 1, nearest 8m"], "shrieker line")
+  assert(m.texts(false)["8m"], "shrieker marked")
+  for _ = 1, 6 do send("key", "backspace", false) end
+  run(1)
+  if os.getenv("SHOW") then for i = 1, 13 do print(rows[i]) end end
+  send("mouse_click", 1, 2, 2)
+  run(1)
+  assert(rows[2]:find("Block finder") and rows[3]:find("Show overlay"), rows[2])
+
   client.state = "searching"
   run(35)
   assert(m.texts(true)["No link to main"], "says when main is gone")
-  eq(next(m.texts(false)), nil, "no stale markers")
+  assert(not m.texts(false).Smelter, "no stale markers")
+  assert(m.texts(false)["8m"], "the finder needs no main")
 
   modules["advancedperipherals:overlay"] = nil
   send("glasses_module_detach", "advancedperipherals:overlay")
