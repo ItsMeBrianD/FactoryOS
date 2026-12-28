@@ -96,7 +96,7 @@ local client = net.Client.new({
   server = cfg.server or nil,
   timeout = cfg.timeout,
   staleAfter = math.max(10, cfg.refreshSeconds * 3),
-  topics = { "stock", "notice", "health", "runs" },
+  topics = { "stock", "notice", "health", "runs", "caps" },
   onEvent = function(topic, data)
     if topic == "stock" and type(data) == "table" then
       ctx.data.stock = data
@@ -104,6 +104,10 @@ local client = net.Client.new({
       forEachPage(function(p) if p.onData then p:onData() end end)
     elseif topic == "runs" and type(data) == "table" then
       ctx.runs:setRuns(data.runs or {})
+    elseif topic == "caps" and type(data) == "table" then
+      -- Main's optional peripherals (core/peripherals.lua): pages like
+      -- World show or hide with them (views/pocket_pages.lua).
+      ctx.data.caps = data
     elseif topic == "health" and type(data) == "table" then
       ctx.data.health = data
       ctx.data.healthAt = os.clock()
@@ -131,8 +135,17 @@ local function requestStock()
   end)
 end
 
+local function requestCaps()
+  if not client:supports("caps.list") then ctx.data.caps = nil return end
+  client:request("caps.list", {}, function(ok, data)
+    if ok and type(data) == "table" then ctx.data.caps = data end
+    app:invalidate()
+  end)
+end
+
 local function refreshAll()
   requestStock()
+  requestCaps()
   forEachPage(function(p) if p.refresh then p:refresh(true) end end)
   ctx.runs:refresh()
 end

@@ -29,4 +29,15 @@ pages.register({ id = "health", label = "Health", order = 60, view = require("vi
 pages.register({ id = "alerts", label = "Alerts", order = 70, view = require("views.pocket_alerts") })
 pages.register({ id = "net", label = "Net", order = 80, view = require("views.pocket_net") })
 
+-- Optional pages: only while main runs the feature (main's core/peripherals.lua,
+-- sent as ctx.data.caps by the "caps" topic / caps.list op).
+local function mainHas(ctx, ...)
+  local f = ctx and ctx.data and ctx.data.caps and ctx.data.caps.features
+  if type(f) ~= "table" then return false end
+  for _, id in ipairs({ ... }) do if f[id] then return true end end
+  return false
+end
+pages.register({ id = "world", label = "World", order = 75, view = require("views.pocket_world"),
+  available = function(ctx) return mainHas(ctx, "ap.players", "ap.environment") end })
+
 return pages

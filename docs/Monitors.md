@@ -4,13 +4,15 @@ Every monitor shows one **page** (`views/pages.lua`):
 
 | Page id | Title | Notes |
 |---|---|---|
-| `tabs` | All pages (tabs) | Tabbed UI with Stock, Actions, Health, Buildings, System |
+| `tabs` | All pages (tabs) | Tabbed UI with Stock, Actions, Health, Buildings, World and Storage (when available), System |
 | `stock` | Stock | Item grid with pager and sort (count / name). Tap an item for its chart. |
 | `actions` | Actions | Each action with a **Send** / **Make** button and its last result |
 | `health` | Machine health | Gauges worst first, then logistics blocks, then GPS |
 | `buildings` | Buildings | One block per node. Tap one for details. **Map** button. |
 | `map` | Factory map | Only when the map service is loaded |
 | `chart` | Item chart | One item's history pinned to this monitor. Tap an item to pin it, `<` unpins it. Needs `history = true`. |
+| `world` | Players + world | [Advanced Peripherals](Advanced-Peripherals) Player / Environment Detector on main: players online and near, weather, daylight, moon. Hidden without them. |
+| `storage` | ME / RS storage | Advanced Peripherals ME or RS Bridge on main: that storage as a stock grid. Hidden without one. |
 | `system` | System | Version, id, uptime, buildings. Read-only. |
 
 **Switching pages**

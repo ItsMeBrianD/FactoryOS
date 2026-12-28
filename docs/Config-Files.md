@@ -28,6 +28,10 @@ defaults on first load, and you can edit them in game (`edit /factoryos/config/m
 | `ROLE` | node / GPS / pocket | `node`, `gps` or `pocket` |
 | `SYNCED` | node / GPS / pocket | Version last synced from main |
 | `REMOTE` | pocket | Install token, which matches the remote to main's entry |
+| `config/mods.cfg` | main | Optional mods: `advancedperipherals`, `toms_peripherals` = `"auto"` / `true` / `false`; `features` `{ ["ap.chat"] = false }` switches a feature off ([Advanced Peripherals](Advanced-Peripherals)) |
+| `config/chat.cfg` | main | Chat Box: `enabled`, `prefix`, `levels`, `player`, `toast`, `range`, `commands`, `command`, `allow` |
+| `config/players.cfg` | main | Player Detector: `range` (32), `pollSeconds`, `announce` |
+| `data/mods.dat` | main | Mods detected so far and how (block, items, building node) |
 | `config/github.cfg` | main | GitHub updates: `enabled`, `owner`, `repo`, `branch`, `autoApply`, `checkMinutes` |
 | `COMMIT` | main | Commit installed from GitHub |
 | `.update/` | main | GitHub update staging, backup, journal, rollback markers |

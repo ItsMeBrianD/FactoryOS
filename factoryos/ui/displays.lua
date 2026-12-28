@@ -324,6 +324,29 @@ function Displays:scan()
   return #self.order
 end
 
+--- Optional pages come and go with their peripherals (core/peripherals.lua):
+--- a monitor whose page is no longer available shows the default page, and
+--- goes back to its own page (main.cfg or picked) once it is available
+--- again. Returns true when a monitor changed page.
+function Displays:refreshAvailability()
+  local changed = false
+  for _, name in ipairs(self.order) do
+    local d = self.byName[name]
+    if d and d.spec then
+      local _, wanted = self:stored(d.name)
+      if not self:usable(d.pageId) then
+        self:show(d, (wanted and self:usable(wanted)) and wanted or Displays.DEFAULT_PAGE)
+        changed = true
+      elseif wanted and wanted ~= d.pageId and self:usable(wanted) then
+        self:show(d, wanted)
+        changed = true
+      end
+    end
+  end
+  if changed then self.invalidate() end
+  return changed
+end
+
 function Displays:drop(d)
   if d.inst and d.inst.leave then pcall(d.inst.leave, d.inst) end
   self.byName[d.name] = nil

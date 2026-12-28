@@ -16,6 +16,7 @@
 - [Install and updates](Updates)
 - [Reset all data](Reset-All-Data)
 - [Printed guidebook](Guidebook)
+- [Advanced Peripherals](Advanced-Peripherals)
 
 **Reference**
 - [Config files](Config-Files)

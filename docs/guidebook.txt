@@ -2,4 +2,6 @@
 # in order. Pages not listed here are never printed. Keep it player-facing and
 # within one printed book (16 pages); test/guidebook_test.lua checks both.
 # After editing a listed page, run: lua scripts/build-guide.lua
+# `Page [modid]` prints only when that mod is installed (core/peripherals.lua).
 Quick-Reference
+Advanced-Peripherals [advancedperipherals]

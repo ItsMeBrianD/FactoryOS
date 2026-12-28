@@ -55,6 +55,13 @@
 --                    logistics = { {name,type,address}, ... }, updatedAt,
 --                    gps = gps.status payload (main computers with GPS support) }
 --
+-- Ops for optional peripherals (apps/main.lua, core/peripherals.lua):
+--   caps.list  -> { capabilities = { [capId] = count }, features = { [featureId] = true },
+--                   mods = { [providerId] = { label, installed, source, setting } } }
+--                 also pushed on the "caps" topic whenever it changes
+--   world.info -> { players = { online, nearby, range, error }?,
+--                   environment = { weather, daylight, moon, biome, dimension }? }
+--
 -- Ops for GPS hosts (apps/gps_host.lua; services/gps.lua):
 --   gps.heartbeat { label, x, y, z, served, uptime, version } -> { heartbeatSeconds }
 --                every 10 s; the first one registers the host

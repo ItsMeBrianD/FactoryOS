@@ -39,6 +39,7 @@ Click a row, use Up/Down and Enter, or press the row's letter. Backspace goes ba
 - **G** GPS: hosts, map, main position
 - **R** Data: reset all data
 - **O** Logs: the latest log
+- **X** Peripherals: add-on mods and features
 - **Y** System: update, guidebook, reboot
 
 **A**, **D**, **H** and **L** open the actions, addresses, health and alerts editors

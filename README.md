@@ -23,6 +23,9 @@ computer in main's disk drive.
 - **Pocket remote:** an advanced pocket computer with an ender modem.
 - **Building node:** any computer with an ender or wireless modem.
 - **GPS hosts:** 4 or more computers with ender modems, not all on one plane.
+- **Optional mods:** [Advanced Peripherals](https://github.com/ItsMeBrianD/FactoryOS/wiki/Advanced-Peripherals)
+  blocks on main add chat alerts, players, weather and ME / RS storage pages. They show up
+  when attached and hide when removed.
 
 ## Documentation
 The full docs are in the [wiki](https://github.com/ItsMeBrianD/FactoryOS/wiki). Its source is [`docs/`](docs):

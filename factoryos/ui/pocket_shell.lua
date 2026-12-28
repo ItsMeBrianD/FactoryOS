@@ -223,7 +223,17 @@ function Shell:drawHelp(s)
   s:addHit("shell:help", 1, 1, s.w, s.h)
 end
 
+--- If the open page was hidden (an optional page whose peripheral main
+--- lost), move to the first visible page. The saved page stays, so it comes
+--- back after a restart once the page is available again.
+function Shell:ensureVisible()
+  local list = self:visiblePages()
+  for _, spec in ipairs(list) do if spec.id == self.current then return end end
+  if list[1] then self.current = list[1].id end
+end
+
 function Shell:draw(s)
+  self:ensureVisible()
   if self.showHelp then return self:drawHelp(s) end
   if self.menu.open then return self.menu:draw(s) end
   self:drawHeader(s)

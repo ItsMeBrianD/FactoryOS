@@ -1,0 +1,49 @@
+# Advanced Peripherals
+
+## Advanced Peripherals
+FactoryOS uses blocks from the Advanced Peripherals mod when they are attached to main
+(touching it, or on a wired modem). Each feature starts when its block is attached and stops
+when it is removed. Its pages and menu rows appear and disappear with it.
+
+- **Chat Box:** low stock, machine problems and buildings going offline go to game
+  chat. Type **$fos help** in chat for commands: **$fos stock iron**, **$fos low**,
+  **$fos status**. The **$** hides your message. Answers go only to you.
+- **Player Detector:** the **World** page lists who is online. Players near the factory
+  are green with a *. Joins and leaves pop up as notices.
+- **Environment Detector:** the World page also shows weather, daylight and the moon.
+- **ME Bridge / RS Bridge:** the **Storage** page shows your AE2 or Refined Storage
+  items, with trends, like the Stock page.
+- **X** Peripherals on main shows the mod, attached blocks and features. Pick a feature
+  to switch it off or on.
+
+<!-- print:skip -->
+## Settings
+
+All in `factoryos/config/` on main ([Config files](Config-Files)):
+
+| File | Setting | Default | Meaning |
+|---|---|---|---|
+| `chat.cfg` | `levels` | `{ warn = true, error = true }` | Which notices go to chat (`info` too if you like) |
+| | `player` | `false` | Send notices only to this player |
+| | `toast` | `false` | With `player`: a toast pop-up instead of a chat line |
+| | `range` | `false` | Only players this many blocks from the Chat Box |
+| | `commands`, `command` | `true`, `"fos"` | Chat commands and their word |
+| | `allow` | `{}` | Players allowed to use commands (empty = anyone) |
+| `players.cfg` | `range` | `32` | "Near the factory" distance from the detector |
+| | `announce` | `true` | Notice when a player joins or leaves |
+| `mods.cfg` | `advancedperipherals` | `"auto"` | `true` / `false` forces the mod on or off |
+| | `features` | none | `{ ["ap.chat"] = false }` switches a feature off |
+
+## How the mod is detected
+
+ComputerCraft can't list installed mods. FactoryOS counts Advanced Peripherals as installed
+once it sees any sign of it: one of its blocks on main or on a building node, or one of its
+items (`advancedperipherals:`) in the Stock Ticker or an ME / RS Bridge. That is remembered
+in `data/mods.dat`, so it stays after the block is removed. **X** Peripherals shows how it
+was found. Pick the mod there to force it On or Off (`mods.cfg`).
+
+When the mod is installed, the printed guidebook includes this page.
+
+Tom's Peripherals is detected the same way (GPU, keyboard, redstone port). It has no
+features yet: see [Extending](Extending).
+<!-- /print:skip -->

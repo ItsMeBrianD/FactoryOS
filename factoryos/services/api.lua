@@ -231,8 +231,23 @@ end
 
 --- Tell every subscribed controller something happened. `sound` names a cue
 --- from services/sound.lua for controllers that have a speaker (optional).
+local noticeListeners = {}
+
+--- Call fn(level, text, cue) for every notice main sends (chat alerts,
+--- services/chat.lua). Returns a function that removes the listener.
+function api.onNotice(fn)
+  noticeListeners[#noticeListeners + 1] = fn
+  return function()
+    for i, f in ipairs(noticeListeners) do
+      if f == fn then table.remove(noticeListeners, i) return end
+    end
+  end
+end
+
 function api.notice(server, level, text, sound)
-  return server:publish("notice", { level = level or "info", text = tostring(text), sound = sound })
+  level, text = level or "info", tostring(text)
+  for _, fn in ipairs(noticeListeners) do pcall(fn, level, text, sound) end
+  return server:publish("notice", { level = level, text = text, sound = sound })
 end
 
 return api
