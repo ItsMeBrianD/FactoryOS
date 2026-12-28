@@ -1,0 +1,214 @@
+-- services/miner_motors.lua
+-- What turns a miner's tracks and drill (services/miner_drive.lua). Each is
+-- described by a spec, kept in config/miner.cfg (`controllers`):
+--   { name =, invert = }               a Rotation Speed Controller
+--   { gearshift =, brake =, invert =, rpm = }
+--                                      a Directional Gearshift for the direction
+--                                      and one flanged cogwheel of the track
+--                                      (Bits 'n' Tracks CE), whose brake sets
+--                                      the speed. rpm: the speed that comes in.
+--   { gearshift =, invert =, rpm = }   only on, off and reverse: a drill
+--
+-- A brake slows its whole track to 0/15 to 15/15 of the speed that comes in.
+-- `fine` switches between the two nearest steps so that the average is right;
+-- the hull's weight smooths that out. Tunnel hold needs it.
+-- The gearshift ignores redstone while a computer sets it, and stays as it was
+-- when the computer stops. The brake lets go when the computer shuts down.
+--
+--   local m = Motors.new(spec, maxRpm)
+--   m:top()             -- fastest it can turn, or nil when that isn't known yet
+--   m:set(rpm, fine)    -- true, or false + the part that didn't take it
+--   m.rpm               -- what it was last set to
+
+local log = require("core.log")
+local util = require("core.util")
+
+local Motors = {}
+Motors.__index = Motors
+
+Motors.CONTROLLER = "Create_RotationSpeedController"
+Motors.GEARSHIFT = "directional_gearshift"
+Motors.COGWHEEL = "flanged_cogwheel"
+Motors.STEPS = 15
+
+--- Names of every part of a peripheral type that the computer can reach.
+function Motors.find(kind)
+  local out = {}
+  for _, name in ipairs(peripheral.getNames()) do
+    if peripheral.hasType(name, kind) then out[#out + 1] = name end
+  end
+  table.sort(out)
+  return out
+end
+
+--- Is this a usable spec?
+function Motors.valid(spec)
+  return type(spec) == "table" and (spec.name or spec.gearshift) ~= nil
+end
+
+--- Can it turn both ways at any speed? Tracks have to.
+function Motors.canDrive(spec)
+  return Motors.valid(spec) and (spec.name or spec.brake) ~= nil
+end
+
+function Motors.new(spec, maxRpm)
+  return setmetatable({ spec = spec, max = maxRpm, rpm = 0, sent = {}, rest = 0, input = tonumber(spec.rpm) }, Motors)
+end
+
+local function speedOf(name)
+  local ok, v = pcall(peripheral.call, name, "getSpeed")
+  return ok and type(v) == "number" and math.abs(v) or 0
+end
+
+--- Send everything again next time, whatever was sent before.
+function Motors:forget() self.sent, self.rest = {}, 0 end
+
+function Motors:top()
+  if self.spec.name then return self.max end
+  local v = speedOf(self.spec.gearshift)
+  if v > 0 then self.input = v end   -- (0 when the engine is off or overstressed)
+  return self.input and math.min(self.input, self.max)
+end
+
+-- (calling a peripheral that's gone returns nil, not an error)
+local function send(name, method, value)
+  local ok, err = peripheral.isPresent(name), "not found"
+  if ok then ok, err = pcall(peripheral.call, name, method, value) end
+  if not ok then log.warn("%s: %s", name, tostring(err)) end
+  return ok
+end
+
+--- Send a value unless it's what this part has already.
+function Motors:change(name, method, value)
+  if self.sent[name] == value then return true end
+  local ok = send(name, method, value)
+  self.sent[name] = ok and value or nil
+  return ok, name
+end
+
+function Motors:set(rpm, fine)
+  local s = self.spec
+  rpm = math.max(-self.max, math.min(self.max, rpm))
+  local want = s.invert and -rpm or rpm
+  if s.name then
+    want = math.floor(want + 0.5)
+    self.rpm = s.invert and -want or want
+    return self:change(s.name, "setTargetSpeed", want)
+  end
+
+  self:top()
+  local input = self.input or 0
+  local steps = input > 0 and math.min(1, math.abs(want) / input) * Motors.STEPS or 0
+  local mode = want < 0 and "reverse" or "forward"
+  if mode ~= self.mode then
+    self.rest = 0
+    -- Hardly moving: not worth throwing the gearshift over for.
+    if steps < 0.5 then steps, mode = 0, self.mode or mode end
+  end
+  local n = steps > 0 and Motors.STEPS or 0
+  if s.brake then
+    fine = fine and steps > 0
+    local goal = steps + (fine and self.rest or 0)
+    n = math.max(0, math.min(Motors.STEPS, math.floor(goal + 0.5)))
+    self.rest = fine and math.max(-1, math.min(1, goal - n)) or 0
+  end
+  self.mode = mode
+  self.rpm = (fine and s.brake and steps or n) / Motors.STEPS * input * (rpm < 0 and -1 or 1)
+  -- Both, whatever happens to the other: either one alone can stop it. The
+  -- brake every time: it lets go when the block was out of reach for a moment.
+  local braked = not s.brake or send(s.brake, "setBrake", Motors.STEPS - n)
+  local ok, name = self:change(s.gearshift, "setMode", self.rpm == 0 and "stop" or mode)
+  if not braked then return false, s.brake end
+  return ok, name
+end
+
+---------------------------------------------------------------------------
+-- Finding out what belongs together (ui/miner_setup.lua)
+---------------------------------------------------------------------------
+
+local SETTLE = 0.3   -- seconds for a change to get through to the cogwheels
+
+--- Specs for every speed controller and directional gearshift the computer can
+--- reach, and a list of texts about gearshifts that can't be used. Each
+--- gearshift turns for a moment, to see which track runs on it. Needs the
+--- engine on. Leaves the gearshifts at a stop.
+function Motors.discover()
+  local specs, problems = {}, {}
+  local function problem(text, ...) problems[#problems + 1] = text:format(...) end
+  local gearshifts, cogs = {}, Motors.find(Motors.COGWHEEL)
+  for _, g in ipairs(Motors.find(Motors.GEARSHIFT)) do
+    if send(g, "setMode", "stop") then gearshifts[#gearshifts + 1] = g
+    else problem("%s can't be set. Create: Avionics 0.8.2 or newer is needed.", g) end
+  end
+  if #gearshifts > 0 then
+    for _, c in ipairs(cogs) do send(c, "setBrake", 0) end
+    sleep(SETTLE)
+  end
+  local idle = {}
+  for _, c in ipairs(cogs) do idle[c] = speedOf(c) == 0 end
+
+  -- Cogwheels in a track that turn now and didn't with every gearshift at a stop.
+  local function moving()
+    local out = {}
+    for _, c in ipairs(cogs) do
+      if idle[c] and speedOf(c) > 0 then
+        local ok, inTrack = pcall(peripheral.call, c, "isInTrack")
+        if ok and inTrack then out[#out + 1] = c end
+      end
+    end
+    return out
+  end
+
+  for _, g in ipairs(gearshifts) do
+    local input = speedOf(g)
+    if input == 0 then
+      problem("No rotation reaches %s. Is the engine on, and not overstressed?", g)
+      Motors.restore({ gearshift = g })
+    else
+      local brake, shared
+      local ok, err = pcall(function()
+        send(g, "setMode", "forward")
+        sleep(SETTLE)
+        brake = moving()[1]
+        if brake then
+          -- A brake stops its whole track: what still turns is another one.
+          send(brake, "setBrake", Motors.STEPS)
+          sleep(SETTLE)
+          shared = #moving() > 0
+        end
+      end)
+      send(g, "setMode", "stop")   -- also after Ctrl+T
+      if not ok then error(err, 0) end
+      if brake then send(brake, "setBrake", 0) end
+      sleep(SETTLE)
+      if shared then
+        problem("%s turns more than one track. Each track needs its own Directional Gearshift.", g)
+        Motors.restore({ gearshift = g })
+      else
+        specs[#specs + 1] = { gearshift = g, brake = brake, rpm = input }
+      end
+    end
+  end
+  for _, name in ipairs(Motors.find(Motors.CONTROLLER)) do specs[#specs + 1] = { name = name } end
+  return specs, problems
+end
+
+--- What a part does now, for Motors.restore: only a speed controller keeps a
+--- speed of its own.
+function Motors.before(spec)
+  if not spec.name then return nil end
+  local ok, v = pcall(peripheral.call, spec.name, "getTargetSpeed")
+  return ok and v or nil
+end
+
+--- It's not part of the miner: back to its own speed, or to redstone.
+function Motors.restore(spec, before)
+  if spec.gearshift then
+    pcall(peripheral.call, spec.gearshift, "releaseSignal")
+    if spec.brake then pcall(peripheral.call, spec.brake, "setBrake", 0) end
+  elseif type(before) == "number" then
+    pcall(peripheral.call, spec.name, "setTargetSpeed", before)
+  end
+end
+
+return Motors

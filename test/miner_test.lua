@@ -12,9 +12,10 @@ local unpack = table.unpack or unpack
 table.pack = table.pack or function(...) return { n = select("#", ...), ... } end
 
 local passed, failed = 0, 0
+local realPrint = print   -- the setup screens' tests replace print
 local function test(name, fn)
   local ok, err = xpcall(fn, function(e) return debug.traceback(e, 2) end)
-  if ok then passed = passed + 1 else failed = failed + 1; print("FAIL " .. name .. ": " .. tostring(err)) end
+  if ok then passed = passed + 1 else failed = failed + 1; realPrint("FAIL " .. name .. ": " .. tostring(err)) end
 end
 local function eq(a, b, msg)
   if a ~= b then error((msg or "") .. " expected " .. tostring(b) .. ", got " .. tostring(a), 2) end
@@ -34,8 +35,19 @@ local function world(o)
   for k, v in pairs(o or {}) do W[k] = v end
 end
 
+--- Tracks on a directional gearshift and a track brake: W.gears = { gL = { drives = { "L" }, input =, mode =,
+--- sign = }, ... }, W.brakes[side] = 0..15. The gearshift passes on one tick later, as in the game.
+local function gears()
+  for _, g in pairs(W.gears or {}) do
+    local v = g.now == "forward" and g.input or g.now == "reverse" and -g.input or 0
+    for _, side in ipairs(g.drives) do W[side] = v * (g.sign or 1) * (15 - (W.brakes[side] or 0)) / 15 end
+    g.now = g.mode
+  end
+end
+
 local function tick()
   W.t = W.t + 0.05
+  gears()
   local drilling = W.drill > 0
   local speed = (W.L + W.R) / 2 * W.perRpm * (drilling and 0.3 or 1)
   local pull = speed == 0 and 0 or 2 * W.pull * (speed < 0 and -1 or 1)
@@ -60,7 +72,6 @@ end
 parallel = { waitForAll = function(...) for _, f in ipairs({ ... }) do f() end end }
 term = { clear = function() end, clearLine = function() end, setCursorPos = function() end,
   setTextColor = function() end, setBackgroundColor = function() end }
-local realPrint = print
 
 local function controller(key)
   return { type = SPEED, setTargetSpeed = function(v)
@@ -123,6 +134,7 @@ local function run(seconds, cfg, prepare)
   W.last = drive:status()
   W.stopAt = nil
   drive:stop()
+  gears() gears()
   eq(W.L == 0 and W.R == 0 and W.drill == 0, true, "stopped at the end")
   return drive
 end
@@ -288,13 +300,125 @@ test("drive: pause stops it even in the middle of a step", function()
 end)
 
 ---------------------------------------------------------------------------
+-- A directional gearshift and a track brake per track
+---------------------------------------------------------------------------
+
+local GEAR, COG = "directional_gearshift", "flanged_cogwheel"
+
+--- Adds gearshifts gL and gR (and gD for the drill) and two cogwheels per track.
+local function gearWorld(input, o)
+  world(o)
+  W.gone = { c0 = true, c1 = true, c2 = true }
+  W.brakes, W.modes = {}, 0
+  W.gears = { gL = { drives = { "L" }, input = input }, gR = { drives = { "R" }, input = input },
+    gD = { drives = { "drill" }, input = input } }
+  for name, g in pairs(W.gears) do
+    W.extra[name] = { type = GEAR, getSpeed = function() return -g.input end,
+      setMode = function(m)
+        assert(m == "forward" or m == "reverse" or m == "stop", m)
+        g.mode, g.held, W.modes = m, true, W.modes + 1
+      end, releaseSignal = function() g.held = false end }
+  end
+  for _, side in ipairs({ "L", "R" }) do
+    for i = 1, 2 do
+      W.extra["cog" .. side .. i] = { type = COG, getSpeed = function() return W[side] end,
+        isInTrack = function() return true end,
+        setBrake = function(n) assert(n >= 0 and n <= 15 and n == math.floor(n), "brake") W.brakes[side] = n end }
+    end
+  end
+end
+local function gearConfig(input, extra)
+  local cfg = config(extra)
+  cfg.controllers = { left = { gearshift = "gL", brake = "cogL1", rpm = input },
+    right = { gearshift = "gR", brake = "cogR1", rpm = input }, drill = { gearshift = "gD", rpm = input } }
+  return cfg
+end
+
+local geared = { d = 0, drift = 0 }
+test("gearshift + brake: tunnel hold lines up and stays on the line", function()
+  for _, input in ipairs({ 32, 64, 256 }) do
+    for _, start in ipairs({ { 0.45, 8 }, { 0.3, -20 } }) do
+      for _, build in ipairs({ { 5, 0.35, 0.04 }, { 9, 0.2, 0.02 }, { 3, 0.8, 0.06 }, { 5, 0.35, 0.12 } }) do
+        for _, pull in ipairs({ 0, 6, -6 }) do
+          for _, way in ipairs({ FWD, BACK }) do
+            local label = ("input %d start %.2f/%d build %d/%.2f/%.2f pull %d way %d"):format(input, start[1], start[2],
+              build[1], build[2], build[3], pull, way)
+            gearWorld(input, { x = -20.5 + start[1], z = -30.5, h = start[2] % 360, size = build[1], slip = build[2],
+              perRpm = build[3], pull = pull })
+            W.chan = { [way] = 15, [HOLD] = 15, [DRILL] = 15 }
+            local lined, path, px, pz = nil, 0, W.x, W.z
+            W.onTick = function()
+              path = path + math.sqrt((W.x - px) ^ 2 + (W.z - pz) ^ 2)
+              px, pz = W.x, W.z
+              if W.drill > 0 and not lined then lined = path end
+              if lined then geared.drift = math.max(geared.drift, off(W.x)) end
+            end
+            run(input == 32 and 200 or 120, gearConfig(input))
+            assert(lined, "never lined up: " .. label)
+            geared.d = math.max(geared.d, lined)
+            assert(angleOff(W.h, 0) < 2 and off(W.x) < 0.15, "left the line: " .. label)
+          end
+        end
+      end
+    end
+  end
+  assert(geared.drift < 0.2, "drifts: " .. geared.drift)
+end)
+
+test("gearshift + brake: drives like speed controllers, and parks with the brakes on", function()
+  gearWorld(256)
+  W.chan = { [FWD] = 15 }
+  W.onTick = function()
+    if W.t > 0.5 and W.t < 2 then assert(math.abs(W.L - 64) < 9 and W.L == W.R, "straight at " .. W.L) end
+    if W.t > 2 then W.chan = { [RIGHT] = 15 } end
+    if W.t > 2.5 and W.t < 4 then assert(W.L > 40 and W.R < -40, "turns on the spot") end
+    if W.t > 4 then W.chan = {} end
+    if W.t > 4.5 then
+      assert(W.L == 0 and W.R == 0 and W.gears.gL.mode == "stop" and W.brakes.L == 15 and W.brakes.R == 15, "parked")
+    end
+  end
+  run(6, gearConfig(256))
+  assert(W.modes < 20, "the gearshifts are only set when the direction changes: " .. W.modes)
+  -- Full throttle and full steering with a slow engine: it still turns.
+  gearWorld(32)
+  W.chan = { [FWD] = 15, [LEFT] = 8 }
+  W.onTick = function() if W.t > 0.5 then assert(W.R - W.L > 25 and W.R > 0, W.L .. "/" .. W.R) end end
+  run(2, gearConfig(32))
+  eq(W.last.right, 32)
+end)
+
+test("gearshift + brake: mounted backwards, engine off, a lost cogwheel", function()
+  gearWorld(64)
+  W.gears.gL.sign = -1
+  local cfg = gearConfig(64)
+  cfg.controllers.left.invert = true
+  W.chan = { [FWD] = 15 }
+  W.onTick = function()
+    if W.t > 2 and W.t < 6 then W.gone.cogL1 = true else W.gone.cogL1 = nil end
+    if W.t > 0.5 and W.t < 2 then assert(W.L == 64 and W.R == 64, "both pull forward") end
+    if W.t > 3 and W.t < 6 then assert(W.L == 0 and W.R == 0 and W.drive.error:find("cogL1"), "stops") end
+  end
+  run(10, cfg)
+  eq(W.last.state, "driving") eq(W.last.left, 64)
+  gearWorld(0)
+  cfg = gearConfig(nil)
+  W.chan = { [FWD] = 15 }
+  run(1, cfg)
+  assert(W.last.note:find("engine"), W.last.note)
+end)
+
+---------------------------------------------------------------------------
 -- Setup screens
 ---------------------------------------------------------------------------
 
 local function console()
   print = function(...) W.log[#W.log + 1] = table.concat({ ... }, " ") end
   write = function(s) W.prompt = s end
-  read = function() return table.remove(W.answers, 1) or "" end
+  read = function()
+    W.reads = (W.reads or 0) + 1
+    assert(W.reads < 100, "keeps asking: " .. tostring(W.prompt))
+    return table.remove(W.answers, 1) or ""
+  end
 end
 
 test("setup: tracks", function()
@@ -322,6 +446,46 @@ test("setup: tracks need both sides", function()
   eq(Setup.tracks(cfg), false)
   print = realPrint
   eq(next(cfg.controllers), nil)
+end)
+
+test("setup: finds which track runs on which gearshift", function()
+  gearWorld(64)
+  W.gears.gL.sign = -1
+  W.extra.gX = { type = GEAR, getSpeed = function() return 64 end,
+    setMode = function() end, releaseSignal = function() W.released = true end }
+  console()
+  -- In order: gD drill, gL left, gR right, gX something else.
+  W.answers = { "", "d", "y", "l", "n", "r", "y", "o" }
+  local cfg = config({ controllers = {} })
+  eq(Setup.tracks(cfg), true)
+  print = realPrint
+  local c = cfg.controllers
+  eq(c.left.gearshift, "gL") eq(c.left.brake, "cogL1") eq(c.left.invert, true) eq(c.left.rpm, 64)
+  eq(c.right.gearshift, "gR") eq(c.right.brake, "cogR1") eq(c.right.invert, false)
+  eq(c.drill.gearshift, "gD") eq(c.drill.brake, nil)
+  eq(W.released, true, "the other one follows redstone again")
+  for _, g in pairs(W.gears) do eq(g.mode, "stop") end
+end)
+
+test("setup: says what is wrong with a gearshift", function()
+  local function problems(answer, prepare)
+    gearWorld(64)
+    prepare()
+    console()
+    W.answers = { "", answer, answer, answer }
+    local cfg = config({ controllers = {} })
+    eq(Setup.tracks(cfg), false)
+    print = realPrint
+    eq(next(cfg.controllers), nil)
+    return table.concat(W.log, " ")
+  end
+  local text = problems("l", function() W.gears.gL.drives, W.gears.gR.drives = { "L", "R" }, {} end)
+  assert(text:find("gL turns more than one track", 1, true), text)
+  assert(text:find("Can't set that track's speed", 1, true), text)
+  text = problems("o", function() for _, g in pairs(W.gears) do g.input = 0 end end)
+  assert(text:find("No rotation reaches gL", 1, true), text)
+  text = problems("o", function() W.extra.gL.setMode = function() error("no such method") end end)
+  assert(text:find("Avionics 0.8.2", 1, true), text)
 end)
 
 --- Plays a driver: moves the control the screen asks for. steps: channel,
