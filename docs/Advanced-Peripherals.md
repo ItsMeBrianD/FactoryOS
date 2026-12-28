@@ -13,6 +13,8 @@ when it is removed. Its pages and menu rows appear and disappear with it.
 - **Environment Detector:** the World page also shows weather, daylight and the moon.
 - **ME Bridge / RS Bridge:** the **Storage** page shows your AE2 or Refined Storage
   items, with trends, like the Stock page.
+- **Colony Integrator:** inside a MineColonies colony, on main or a building node. The
+  **Colony** page shows requests against your stock, construction and raids.
 - **X** Peripherals on main shows the mod, attached blocks and features. Pick a feature
   to switch it off or on.
 

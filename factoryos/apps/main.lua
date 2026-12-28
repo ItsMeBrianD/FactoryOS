@@ -409,7 +409,7 @@ caps = Peripherals.new({
   statePath = fs.combine(ROOT, "data/mods.dat"),
   env = {
     config = config, stock = stock, alerts = alerts, health = health, nodes = nodes,
-    onNotice = api.onNotice,
+    sound = sound, onNotice = api.onNotice,
     notice = function(level, text, cue) api.notice(server, level, text, cue) end,
     onItems = function(items) if caps then caps:noteItems(items) end end,
   },
@@ -435,6 +435,11 @@ server:handle("caps.list", function() return caps:payload() end)
 server:handle("world.info", function()
   local players, env = caps:active("ap.players"), caps:active("ap.environment")
   return { players = players and players:snapshot() or nil, environment = env and env:snapshot() or nil }
+end)
+-- colony.info: MineColonies colonies against factory stock (services/colony.lua).
+server:handle("colony.info", function()
+  local colony = caps:active("mc.colony")
+  return colony and colony:info() or { colonies = {} }
 end)
 for _, ev in ipairs(Peripherals.eventNames()) do
   app:on(ev, function(...) caps:event(ev, ...) end)
@@ -642,11 +647,13 @@ end)
 app:every(5, function()
   nodes:tick()
   -- Optional-peripheral blocks on building nodes also mean their mod is installed.
+  -- Some features (the Colony page) also run on a building's block.
+  local types = {}
   for _, node in pairs(nodes.nodes or {}) do
-    local types = {}
     for _, p in ipairs(node.peripherals or {}) do types[#types + 1] = p.type end
-    caps:noteTypes(types, "node")
   end
+  caps:noteTypes(types, "node")
+  caps:setRemote(types)
   app:invalidate()
 end)
 
@@ -742,7 +749,9 @@ log.info("starting (version %s)", tostring(updater:current()))
 if history then history:load() end
 attachDevices()
 stock:refresh()
-parallel.waitForAny(function() app:run() end, terminalUI)
+parallel.waitForAny(function() app:run() end, terminalUI, function()
+  while true do caps:background(); sleep(1) end
+end)
 
 displays:clear()
 term.setTextColor(colors.white)

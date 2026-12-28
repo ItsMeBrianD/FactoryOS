@@ -12,6 +12,7 @@ Every monitor shows one **page** (`views/pages.lua`):
 | `map` | Factory map | Only when the map service is loaded |
 | `chart` | Item chart | One item's history pinned to this monitor. Tap an item to pin it, `<` unpins it. Needs `history = true`. |
 | `world` | Players + world | [Advanced Peripherals](Advanced-Peripherals) Player / Environment Detector on main: players online and near, weather, daylight, moon. Hidden without them. |
+| `colony` | Colony | [MineColonies](MineColonies) requests against stock, construction, citizens in trouble. Needs a Colony Integrator on main or a building node. |
 | `storage` | ME / RS storage | Advanced Peripherals ME or RS Bridge on main: that storage as a stock grid. Hidden without one. |
 | `system` | System | Version, id, uptime, buildings. Read-only. |
 

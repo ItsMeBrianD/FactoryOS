@@ -35,7 +35,7 @@ function PeripheralsMenu.featureText(inst, def)
   for _, id in ipairs(def.needs or {}) do
     if not inst:has(id) then
       local c = caps.getCapability(id)
-      missing[#missing + 1] = c and c.label or id
+      missing[#missing + 1] = (c and c.label or id) .. (def.nodes and " (here or on a building)" or "")
     end
   end
   if def.any and not inst:has(def.any) then

@@ -61,6 +61,7 @@
 --                 also pushed on the "caps" topic whenever it changes
 --   world.info -> { players = { online, nearby, range, error }?,
 --                   environment = { weather, daylight, moon, biome, dimension }? }
+--   colony.info -> { colonies = { ... } }   MineColonies, read-only (services/colony.lua)
 --
 -- Ops for GPS hosts (apps/gps_host.lua; services/gps.lua):
 --   gps.heartbeat { label, x, y, z, served, uptime, version } -> { heartbeatSeconds }
@@ -79,6 +80,8 @@
 --                   a node that sees a new resetToken wipes its data, services/reset.lua)
 --   nodes.gauges { gauges = { {name,kind,type,speed,stress,capacity,error}, ... } }
 --                gauge readings between reports, sent when they change
+--   nodes.colony { colony = payload|false }   MineColonies data read by a node's
+--                Colony Integrator (services/colony_reader.lua)
 --   nodes.list   -> { nodes = { {id,name,online,version,ageSeconds,uptime,kinds,total,
 --                                inPerMin,outPerMin,packagers,gauges,health,pos,posSource}, ... } }
 --   nodes.detail { id } -> one nodes.list entry + { stock, flow = { m10, m60, series },

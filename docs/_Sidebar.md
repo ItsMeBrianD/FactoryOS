@@ -17,6 +17,7 @@
 - [Reset all data](Reset-All-Data)
 - [Printed guidebook](Guidebook)
 - [Advanced Peripherals](Advanced-Peripherals)
+- [MineColonies](MineColonies)
 
 **Reference**
 - [Config files](Config-Files)
