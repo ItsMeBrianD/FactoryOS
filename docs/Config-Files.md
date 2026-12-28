@@ -20,10 +20,11 @@ defaults on first load, and you can edit them in game (`edit /factoryos/config/m
 | `config/sound.cfg` | all | `enabled`, `speaker`, `volume`, `cooldownSeconds`, `autoActions`, `cues` |
 | `config/node.cfg` | node | `name`, `server`, `modem`, `monitor`, `textScale`, `resetToken`, `pos`, `posOffset` |
 | `config/pocket.cfg` | pocket | `server`, `modem`, `refreshSeconds`, `timeout`, `sort`, `orderCount`, `page` |
+| `config/glasses.cfg` | smart glasses | `show`, `corner`, `textSize`, `background`, `status`, `problems`, `lowStock`, `orders`, `maxLines`, `markers`, `markWarnings`, `beams`, `markerSize`, `markerDelay`, `dimension`, `server`, `modem` |
 | `data/history/` | main | Stock history tiers + `keys.txt` |
 | `data/displays.dat` | main | Monitor page picks, per-monitor text sizes, and the chart item for unlocked monitors |
 | `data/flow.dat` | node | Per-minute in/out counts |
-| `logs/latest.log` | main, node, GPS | Log. The pocket uses `logs/pocket.log`. |
+| `logs/latest.log` | main, node, GPS | Log. The pocket uses `logs/pocket.log`, smart glasses `logs/glasses.log`. |
 | `VERSION` | all | Version token. A change triggers a restart. |
 | `ROLE` | node / GPS / pocket | `node`, `gps` or `pocket` |
 | `SYNCED` | node / GPS / pocket | Version last synced from main |

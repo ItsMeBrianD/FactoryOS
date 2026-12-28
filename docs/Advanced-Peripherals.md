@@ -13,10 +13,33 @@ when it is removed. Its pages and menu rows appear and disappear with it.
 - **Environment Detector:** the World page also shows weather, daylight and the moon.
 - **ME Bridge / RS Bridge:** the **Storage** page shows your AE2 or Refined Storage
   items, with trends, like the Stock page.
+- **Smart Glasses:** with an Overlay Module and ender modem, put them in main's disk
+  drive. Worn, they show problems and mark buildings in trouble.
 - **X** Peripherals on main shows the mod, attached blocks and features. Pick a feature
   to switch it off or on.
 
 <!-- print:skip -->
+## Smart glasses
+A corner display lists problems, low stock and orders. A red marker stands over each
+building in trouble, seen through walls, with its distance.
+
+1. Sneak + right-click the glasses. Add an **Overlay Module** and an **ender modem**.
+   A **Hotkey Module** is optional: its key shows or hides everything.
+2. Take them off and put them in main's disk drive. Main sets them up like a remote.
+3. Take them out, open them again to start them, and put them on.
+4. Choose what is shown on the glasses' own screen. With a **Smart Glasses Interface** you
+   can open it while wearing them.
+
+A building needs a position on the map to get a marker.
+
+- Needs Advanced Peripherals **0.8.2a or newer** (older versions draw differently).
+- Machine problems are marked after 6 s (`markerDelay`), offline buildings at once.
+  Warnings (high stress) show in the corner, and get a marker only with **Warnings too**.
+- Markers show only in the factory's dimension. If that isn't the overworld, stand in the
+  factory and tap **Factory is in**.
+- They only read from main. Code, pairing and updates work as for a pocket remote, and
+  they are listed under **P** Remotes.
+
 ## Settings
 
 All in `factoryos/config/` on main ([Config files](Config-Files)):
@@ -31,6 +54,7 @@ All in `factoryos/config/` on main ([Config files](Config-Files)):
 | | `allow` | `{}` | Players allowed to use commands (empty = anyone) |
 | `players.cfg` | `range` | `32` | "Near the factory" distance from the detector |
 | | `announce` | `true` | Notice when a player joins or leaves |
+| `glasses.cfg` (on the glasses) | | | See [Config files](Config-Files) |
 | `mods.cfg` | `advancedperipherals` | `"auto"` | `true` / `false` forces the mod on or off |
 | | `features` | none | `{ ["ap.chat"] = false }` switches a feature off |
 

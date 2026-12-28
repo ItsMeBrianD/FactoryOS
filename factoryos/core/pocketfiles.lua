@@ -1,7 +1,9 @@
 -- core/pocketfiles.lua
--- What a pocket remote (apps/pocket.lua) runs. The pocket counterpart of
--- core/nodefiles.lua; the same helpers (checksum, manifest, read/write) work
--- on this list:
+-- What a pocket remote (apps/pocket.lua) runs, and smart glasses
+-- (apps/glasses.lua): main can't tell which of the two is in its disk drive,
+-- so both get the same files and /startup.lua picks the app. The pocket
+-- counterpart of core/nodefiles.lua; the same helpers (checksum, manifest,
+-- read/write) work on this list:
 --   services/codeserver.lua   (main serves the "pocket" set over rednet)
 --   services/provision.lua    (main installs it on a pocket put in its disk drive)
 --   core/nodesync.lua         (the pocket downloads the files that changed)
@@ -25,6 +27,7 @@ pocketfiles.REMOTE_FILE = "REMOTE"    -- <root>/REMOTE: install token main gave 
 -- Add a file here only if nothing require()s it (bump-version.sh reads this
 -- list too).
 pocketfiles.FILES = {
+  "apps/glasses.lua",
   "apps/pocket.lua",
   "apps/pocket_update.lua",
   "core/nodefiles.lua",
@@ -94,13 +97,14 @@ end
 --- If the app stops with an error (say it needs a module this pocket doesn't
 --- have yet), it fetches the code from main (apps/pocket_update.lua).
 pocketfiles.STARTUP = [[
--- FactoryOS pocket remote (written by the main computer's disk drive).
-if not pocket then
-  print("This is a FactoryOS pocket remote: it only runs on a pocket computer.")
+-- FactoryOS remote (written by the main computer's disk drive).
+local app = pocket and "/factoryos/apps/pocket.lua" or smartglasses and "/factoryos/apps/glasses.lua"
+if not app then
+  print("This is a FactoryOS remote: it only runs on a pocket computer or smart glasses.")
   return
 end
-if not shell.run("/factoryos/apps/pocket.lua") and fs.exists("/factoryos/apps/pocket_update.lua") then
-  print("The pocket app stopped with an error. Getting the code from main...")
+if not shell.run(app) and fs.exists("/factoryos/apps/pocket_update.lua") then
+  print("FactoryOS stopped with an error. Getting the code from main...")
   shell.run("/factoryos/apps/pocket_update.lua")
 end
 ]]
