@@ -22,12 +22,14 @@
 -- A dev checkout (/.git exists) only checks and reports, never installs.
 -- autoApply = false: only report "update available"; install from the menu.
 --
+--   local fetch, httpLoop = Github.ccFetch(app)
 --   local gh = Github.new({ root = ROOT, config = config,
---     fetch = Github.ccFetch(app), isBusy = fn, onApplied = fn(version) })
+--     fetch = fetch, isBusy = fn, onApplied = fn(version) })
 --   app:every(Github.TICK_SECONDS, function() gh:tick() end)
+--   parallel.waitForAny(function() app:run() end, httpLoop)
 --
 -- fetch(url, headers, cb) must call cb(ok, code, body, headers, err) later
--- (Github.ccFetch: CC's async http.request on the app's event loop).
+-- (Github.ccFetch: CC's async http.request with a loop of its own).
 
 local ghupdate = require("core.ghupdate")
 local log = require("core.log")
@@ -40,6 +42,7 @@ Github.CONFIRM_SECONDS = 60      -- main must run this long to confirm an update
 Github.MAX_WAIT_SECONDS = 300    -- longest wait for a send / an editor
 Github.MAX_BACKOFF_SECONDS = 6 * 3600
 Github.TIMEOUT_SECONDS = 60
+Github.TRIES = 3                 -- per request, when there's no answer or a 5xx
 Github.API = "https://api.github.com"
 Github.RAW = "https://raw.githubusercontent.com"
 Github.USER_AGENT = "FactoryOS-updater"
@@ -184,8 +187,26 @@ end
 function Github:get(url, headers, cb)
   headers = headers or {}
   headers["User-Agent"] = headers["User-Agent"] or Github.USER_AGENT
-  local ok, err = pcall(self.fetch, url, headers, cb)
-  if not ok then cb(false, nil, nil, nil, tostring(err)) end
+  local tries = 0
+  local attempt
+  -- An error in cb must end the check: otherwise `busy` stays set for good.
+  local function answer(...)
+    local ok, err = pcall(cb, ...)
+    if not ok then self:fail("update stopped: " .. tostring(err)) end
+  end
+  local function onAnswer(ok, code, ...)
+    if not ok and (code == nil or code >= 500) and tries < Github.TRIES then
+      log.warn("github: %s: %s, trying again", url, code and ("HTTP " .. code) or tostring((select(3, ...))))
+      return attempt()
+    end
+    return answer(ok, code, ...)
+  end
+  function attempt()
+    tries = tries + 1
+    local ok, err = pcall(self.fetch, url, headers, onAnswer)
+    if not ok then answer(false, nil, nil, nil, tostring(err)) end
+  end
+  attempt()
 end
 
 ---------------------------------------------------------------------------
@@ -374,11 +395,14 @@ function Github:rollback()
 end
 
 ---------------------------------------------------------------------------
--- CC transport: non-blocking http.request on the app's event loop
+-- CC transport: non-blocking http.request, answered in a loop of its own
 ---------------------------------------------------------------------------
 
---- fetch(url, headers, cb) for Github.new, using http.request and the
---- app's http_success / http_failure events (one request per URL at a time).
+--- Returns fetch(url, headers, cb) for Github.new (one request per URL at a
+--- time) and loop(), which must run next to the app loop with parallel.
+--- The answers can't be app:on handlers: many peripheral methods wait for
+--- "task_complete" inside the coroutine that calls them and drop any other
+--- event it gets meanwhile, so the app loop loses some http_success events.
 function Github.ccFetch(app)
   local waiting = {}   -- url -> { cb, n }
   local serial = 0
@@ -396,17 +420,27 @@ function Github.ccFetch(app)
     handle.close()
     return code, body, headers
   end
-  app:on("http_success", function(url, handle)
-    if not waiting[url] then return end
-    local code, body, headers = read(handle)
-    finish(url, true, code or 200, body, headers)
-  end)
-  app:on("http_failure", function(url, err, handle)
-    if not waiting[url] then return end
-    local code, body, headers = read(handle)
-    finish(url, false, code, body, headers, err)
-  end)
-  return function(url, headers, cb)
+  local function loop()
+    while true do
+      local ev, url, a, b = os.pullEventRaw()
+      if ev == "terminate" then return end
+      if (ev == "http_success" or ev == "http_failure") and waiting[url] then
+        local good = ev == "http_success"
+        local err, handle = a, b
+        if good then err, handle = nil, a end
+        local ok, problem = pcall(function()
+          local code, body, headers = read(handle)
+          if good then code = code or 200 end
+          finish(url, good, code, body, headers, err)
+        end)
+        if not ok then
+          log.error("github: %s: %s", url, tostring(problem))
+          finish(url, false, nil, nil, nil, tostring(problem))
+        end
+      end
+    end
+  end
+  local function fetch(url, headers, cb)
     if not http then return cb(false, nil, nil, nil, "HTTP API is disabled") end
     serial = serial + 1
     local n = serial
@@ -418,6 +452,7 @@ function Github.ccFetch(app)
       if waiting[url] and waiting[url].n == n then finish(url, false, nil, nil, nil, "timed out") end
     end)
   end
+  return fetch, loop
 end
 
 return Github
