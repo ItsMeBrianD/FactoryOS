@@ -10,7 +10,7 @@ local log = require("core.log")
 
 local addons = {}
 
-addons.LIST = { "advancedperipherals", "toms" }
+addons.LIST = { "advancedperipherals", "minecolonies", "toms" }
 
 local loaded = false
 

@@ -159,6 +159,21 @@ pages.register({
   end,
 })
 
+-- Colony: a MineColonies colony's requests, construction and citizens
+-- (services/colony.lua). Its tab turns red during a raid or attack.
+pages.register({
+  id = "colony", title = "Colony", order = 62,
+  tab = { label = "Colony", short = "Col", optional = true },
+  tabColour = function(ctx, active)
+    local colony = feature(ctx, "mc.colony")
+    if not active and colony and colony:inDanger() then return colors.red end
+  end,
+  available = function(ctx) return feature(ctx, "mc.colony") ~= nil end,
+  create = function(ctx)
+    return require("views.colony_view").new({ colony = function() return feature(ctx, "mc.colony") end })
+  end,
+})
+
 -- Storage: an ME / RS Bridge's items as a stock grid (services/bridge.lua).
 pages.register({
   id = "storage", title = "ME / RS storage", order = 65,

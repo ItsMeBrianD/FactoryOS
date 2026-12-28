@@ -20,11 +20,14 @@
 --     caps.feature({ id = "ap.chat", label = "Chat alerts",
 --       needs = { "chat_box" },                     -- all of these ...
 --       -- or any = { "me_bridge", "rs_bridge" },   -- ... or one of these
+--       nodes = true,                               -- `needs` may also be on a building node
 --       events = { "chat" },                        -- raw CC events it wants
 --       start = function(env) return instance end, -- env: see Caps:sync()
 --       stop = function(instance) end })            -- optional
 --     A running instance may have :tick() (every second), :event(name, ...)
---     and :setDevices(env) (called when the attached devices change).
+--     and :setDevices(env) (called when the attached devices change), and
+--     :background() (every second in a coroutine of its own: slow peripheral
+--     calls go there, so main doesn't miss network messages meanwhile).
 --
 -- Pages and menu entries show or hide with `available` functions that ask
 -- the instance: ctx.caps:active("ap.chat"), ctx.caps:has("chat_box").
@@ -194,6 +197,7 @@ function caps.new(opts)
     env = opts.env or {},
     onChange = opts.onChange,
     onMod = opts.onMod,
+    remote = {},       -- capId -> true: attached to a building node
     present = {},      -- capId -> { name, ... } attached here, best first
     running = {},      -- featureId -> instance
     errors = {},       -- featureId -> last start error
@@ -277,7 +281,9 @@ end
 --- Are a feature's needs met right now?
 function Caps:satisfied(def)
   if self:featureDisabled(def.id) then return false end
-  for _, id in ipairs(def.needs or {}) do if not self.present[id] then return false end end
+  for _, id in ipairs(def.needs or {}) do
+    if not (self.present[id] or (def.nodes and self.remote[id])) then return false end
+  end
   if def.any and not self:has(def.any) then return false end
   return true
 end
@@ -336,6 +342,21 @@ function Caps:tick()
   end
 end
 
+--- One round of every feature's background() (see top). Yields; run it in a
+--- coroutine beside the app loop.
+function Caps:background()
+  for _, def in ipairs(featureOrder) do
+    local inst = self.running[def.id]
+    if inst and inst.background then
+      local ok, err = pcall(inst.background, inst)
+      if not ok then
+        if tostring(err):find("Terminated", 1, true) then error(err, 0) end
+        self.errors[def.id] = tostring(err)
+      end
+    end
+  end
+end
+
 --- A raw CC event a feature asked for (caps.eventNames()).
 function Caps:event(name, ...)
   for _, def in ipairs(featureOrder) do
@@ -373,6 +394,20 @@ function Caps:noteTypes(types, source)
     end
   end
   return found
+end
+
+--- Peripheral types on building nodes right now (every node together).
+--- Starts / stops features with `nodes = true`. Returns true on a change.
+function Caps:setRemote(types)
+  local remote, changed = {}, false
+  for _, t in ipairs(types or {}) do
+    local c = caps.capabilityForType(t)
+    if c then remote[c.id] = true end
+  end
+  for id in pairs(remote) do if not self.remote[id] then changed = true end end
+  for id in pairs(self.remote) do if not remote[id] then changed = true end end
+  self.remote = remote
+  return changed and self:scan() or false
 end
 
 --- Is a provider's mod installed? config "auto" = detected; true / false force it.

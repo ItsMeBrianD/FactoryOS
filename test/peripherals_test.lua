@@ -144,7 +144,7 @@ end
 ---------------------------------------------------------------------------
 
 test("add-ons load and register providers, capabilities and features", function()
-  eq(#loaded, 2, "add-ons loaded")
+  eq(#loaded, 3, "add-ons loaded")
   assert(caps.getProvider("advancedperipherals"), "AP provider")
   assert(caps.getProvider("toms_peripherals"), "Tom's provider")
   for _, id in ipairs({ "chat_box", "player_detector", "environment_detector", "me_bridge", "rs_bridge", "tm_gpu" }) do
