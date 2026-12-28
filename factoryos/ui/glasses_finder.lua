@@ -1,7 +1,7 @@
 -- ui/glasses_finder.lua
 -- The block finder's page on the smart glasses' own screen: what to look for,
--- in which colour, how strong the glow is and how many finds get a label
--- (services/block_finder.lua).
+-- in which colour, how strong the glow is, how many finds get a label
+-- and how far away they show (services/block_finder.lua).
 --
 -- Type to search, Up/Down + Enter or tap to switch a block on or off,
 -- Left/Right or a tap on the coloured square for its colour. Backspace clears
@@ -15,6 +15,7 @@ Finder.__index = Finder
 
 Finder.GLOW = { 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.6 }
 Finder.LABELS = { 0, 1, 3, 5, 10, 99 }   -- 99: every find that is drawn
+Finder.DISTANCES = { 8, 16, 24, 32, 48, 64, 128, 9999 }   -- 9999: no limit
 
 --- opts.cfg: glasses.cfg `finder`; opts.finder: BlockFinder; opts.save();
 --- opts.back(): leave the page
@@ -27,10 +28,12 @@ function Finder:open()
   self.query, self.selected, self.top = "", 1, 1
 end
 
---- { { action = "on" | "glow" | "labels" } | { target }, ... }
+--- { { action = "on" | "glow" | "labels" | "distance" } | { target }, ... }
 function Finder:rows()
   local rows = {}
-  if self.query == "" then rows = { { action = "on" }, { action = "glow" }, { action = "labels" } } end
+  if self.query == "" then
+    rows = { { action = "on" }, { action = "glow" }, { action = "labels" }, { action = "distance" } }
+  end
   for _, t in ipairs(self.finder:search(self.cfg, self.query)) do rows[#rows + 1] = { target = t } end
   return rows
 end
@@ -54,6 +57,7 @@ function Finder:change(index, part, by)
   self.selected = index
   if row.action == "glow" then self.cfg.opacity = step(Finder.GLOW, self.cfg.opacity, by or 1)
   elseif row.action == "labels" then self.cfg.labels = step(Finder.LABELS, self.cfg.labels, by or 1)
+  elseif row.action == "distance" then self.cfg.distance = step(Finder.DISTANCES, self.cfg.distance, by or 1)
   elseif row.action == "on" then self.cfg.on = not self.cfg.on
   elseif part == "colour" then BlockFinder.stepColour(self.cfg, row.target, by or 1)
   else BlockFinder.toggle(self.cfg, row.target) end
@@ -115,6 +119,8 @@ function Finder:draw(s)
     elseif row.action == "glow" then
       label, value = "Glow strength", ("%d%%"):format(math.floor(self.cfg.opacity * 100 + 0.5))
     elseif row.action == "labels" then label, value = "Labels", labelsText(self.cfg.labels)
+    elseif row.action == "distance" then
+      label, value = "Distance", self.cfg.distance >= 9999 and "no limit" or self.cfg.distance .. " blocks"
     else
       label, value = row.target.label, self.cfg.targets[row.target.key] and "on" or "off"
       s:text(2, y, "  ", t.fg, colors[BlockFinder.colour(self.cfg, row.target).name])

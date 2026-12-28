@@ -413,6 +413,31 @@ test("finder: drawn on the block in its colour and strength, without main too", 
   eq(hud.items({ online = false }, cfg, view, {})[2].props.content, "Finder: nothing nearby")
 end)
 
+test("finder: a distance limit hides finds, then forgets them", function()
+  local eye = { x = 0.5, y = 16, z = 0.5 }
+  local function where() return eye end
+  local cfg = BlockFinder.defaults()
+  local f = finderFor(cfg)
+  local s = newScanner({ ["-10,16,0"] = DEBRIS, ["2,16,0"] = DEBRIS }, where)
+  f:look(f.active, 8)
+  f:scan(s, where, 0)
+  f:forget(eye)
+  eq(#f:nearest(eye), 1, "the far one is hidden")
+  eq(#f:nearest({ x = -3.5, y = 16, z = 0.5 }), 2, "a few steps closer it shows without a scan")
+  eye = { x = 19.5, y = 16, z = 0.5 }
+  f:forget(eye)
+  eq(keysOf(f), "", "both well past the limit")
+  -- A higher limit looks again at once; no limit keeps everything.
+  eye = { x = 0.5, y = 16, z = 0.5 }
+  f:scan(s, where, 5)
+  eq(f:due({ x = 3, y = 16, z = 0.5 }, 9), false)
+  f:look(f.active, 9999)
+  eq(f:due({ x = 3, y = 16, z = 0.5 }, 9), true)
+  eye = { x = 900, y = 16, z = 0.5 }
+  f:forget(eye)
+  eq(#f:nearest(eye), 2)
+end)
+
 test("finder page: colours, glow, search and going back", function()
   local cfg, saves, back = BlockFinder.defaults(), 0, 0
   local p = FinderPage.new({ cfg = cfg, finder = BlockFinder.new(),
@@ -431,12 +456,14 @@ test("finder page: colours, glow, search and going back", function()
   p:key("left")
   eq(cfg.labels, 99, "wraps around")
   p:key("down") p:key("right")
+  eq(cfg.distance, 48)
+  p:key("down") p:key("right")
   eq(cfg.colours.debris, "red")
   p:key("left") p:key("left")
   eq(cfg.colours.debris, "lightGray")
-  p:touch({ index = 5 })
+  p:touch({ index = 6 })
   eq(cfg.targets.diamond, true)
-  p:touch({ index = 5, part = "colour" })
+  p:touch({ index = 6, part = "colour" })
   eq(cfg.colours.diamond, "cyan")
   for ch in ("shr"):gmatch(".") do p:char(ch) end
   p:key("enter")
@@ -696,7 +723,8 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
   run(1)
   assert(rows[2]:find("Type to search"), rows[2])
   assert(rows[5]:find("Labels.*closest 3"), rows[5])
-  assert(rows[6]:find("Ancient debris"), rows[6])
+  assert(rows[6]:find("Distance.*32 blocks"), rows[6])
+  assert(rows[7]:find("Ancient debris"), rows[7])
   for ch in ("shriek"):gmatch(".") do send("char", ch) end
   run(1)
   assert(rows[2]:find("Search: shriek_", 1, true), rows[2])

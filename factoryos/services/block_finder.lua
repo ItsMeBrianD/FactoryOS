@@ -13,7 +13,8 @@
 --     (any block with that in its name) }
 --
 -- cfg is glasses.cfg `finder` (BlockFinder.defaults()): labels = how many of
--- the closest finds get a name / distance, targets[key] = on/off,
+-- the closest finds get a name / distance, distance = how far finds show,
+-- in blocks, targets[key] = on/off,
 -- colours[key] = chosen colour, added = targets that aren't in PRESETS.
 
 local util = require("core.util")
@@ -27,6 +28,7 @@ BlockFinder.MIN_SECONDS = 3     -- the mod allows one scan per 2 s
 BlockFinder.MOVED = 6           -- blocks walked before scanning again
 BlockFinder.CLOSE = 5           -- a find this close may be getting mined ...
 BlockFinder.CLOSE_SECONDS = 5   -- ... so look again this often
+BlockFinder.FORGET = 8          -- blocks past the distance limit a find is forgotten
 BlockFinder.MAX_EACH = 200      -- closest finds kept per target ("stone" is everywhere)
 
 -- Names are ComputerCraft colours, so the glasses' own screen can show them.
@@ -59,7 +61,7 @@ BlockFinder.PRESETS = {
 }
 
 function BlockFinder.defaults()
-  return { on = true, opacity = 0.2, labels = 3, targets = { debris = true }, colours = {}, added = {} }
+  return { on = true, opacity = 0.2, labels = 3, distance = 32, targets = { debris = true }, colours = {}, added = {} }
 end
 
 ---------------------------------------------------------------------------
@@ -143,8 +145,10 @@ function BlockFinder:clear()
 end
 
 --- What to look for from now on; finds of other targets are dropped and the
---- next scan happens right away when something new was added.
-function BlockFinder:look(targets)
+--- next scan happens right away when something new was added. limit: how far
+--- finds show, in blocks.
+function BlockFinder:look(targets, limit)
+  if limit ~= self.limit then self.limit, self.eye = limit, nil end
   local keys = {}
   for i, t in ipairs(targets) do keys[i] = t.key end
   local looking = table.concat(keys, "\n")
@@ -163,16 +167,30 @@ local function distance(a, b)
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2)
 end
 
---- Closest finds first: { { x, y, z, distance, target }, ... }, at most `max`.
+local function away(eye, p)
+  return distance(eye, { x = p.x + 0.5, y = p.y + 0.5, z = p.z + 0.5 })
+end
+
+--- Closest finds first: { { x, y, z, distance, target }, ... }, at most `max`
+--- and only those within the distance limit.
 function BlockFinder:nearest(eye, max)
-  local out = {}
+  local out, limit = {}, self.limit or math.huge
   for _, p in pairs(self.found) do
-    out[#out + 1] = { x = p.x, y = p.y, z = p.z, target = p.target,
-      distance = distance(eye, { x = p.x + 0.5, y = p.y + 0.5, z = p.z + 0.5 }) }
+    local d = away(eye, p)
+    if d <= limit then out[#out + 1] = { x = p.x, y = p.y, z = p.z, target = p.target, distance = d } end
   end
   table.sort(out, function(a, b) return a.distance < b.distance end)
   for i = #out, (max or #out) + 1, -1 do out[i] = nil end
   return out
+end
+
+--- Drop finds well past the limit. Not right at it: a find just outside comes
+--- back with a few steps, too few for a new scan.
+function BlockFinder:forget(eye)
+  local limit = (self.limit or math.huge) + BlockFinder.FORGET
+  for key, p in pairs(self.found) do
+    if away(eye, p) > limit then self.found[key] = nil end
+  end
 end
 
 function BlockFinder:due(eye, now)

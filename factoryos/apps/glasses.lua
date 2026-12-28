@@ -193,9 +193,10 @@ local function findBlocks()
       if next(finder.found) then finder:clear() end
       dimension = view.dimension
     end
-    finder:look(targets)
+    finder:look(targets, tonumber(cfg.finder.distance))
     finding = #targets > 0
     local eye = scanner and glasses.eye(overlayModule)
+    if eye then finder:forget(eye) end
     -- Hidden with the hotkey: no scans, but keep what was found.
     if eye and ((finding and cfg.show) or page == "finder") and finder:due(eye, os.clock()) then
       local module, had = overlayModule, finder.error
