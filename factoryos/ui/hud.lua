@@ -1,6 +1,7 @@
 -- ui/hud.lua
 -- What the smart glasses show (apps/glasses.lua): the corner display and the
--- markers over buildings in trouble. Turns main's answers into overlay items
+-- markers over buildings in trouble, plus ancient debris found with a Geo
+-- Scanner (services/ore_finder.lua). Turns main's answers into overlay items
 -- (ui/overlay.lua); does no networking and no drawing itself.
 --
 -- data: { map = map.list, health = health.list, alerts = alerts.list,
@@ -21,6 +22,7 @@ hud.DEFAULTS = {
   markerSize = 1,
   markerDelay = 6,            -- seconds a machine problem lasts before it's marked
   dimension = "minecraft:overworld",   -- where the factory is
+  debris = true,              -- mark ancient debris in the Nether (needs a Geo Scanner)
   corner = "top-left",        -- see hud.CORNERS
   textSize = 1,
   background = true,
@@ -34,7 +36,7 @@ hud.DEFAULTS = {
 hud.CORNERS = { "top-left", "top-right", "bottom-left", "bottom-right", "off" }
 
 hud.COLOURS = {
-  text = 0xffffff, muted = 0xaaaaaa, ok = 0x55ff55, warn = 0xffaa00, bad = 0xff5555,
+  debris = 0xff8844, text = 0xffffff, muted = 0xaaaaaa, ok = 0x55ff55, warn = 0xffaa00, bad = 0xff5555,
 }
 local C = hud.COLOURS
 
@@ -205,6 +207,26 @@ end
 -- Markers in the world
 ---------------------------------------------------------------------------
 
+--- How to place a text at x, y, z so it faces `eye`: rotation in degrees, a
+--- size that looks the same at any distance, and one text line "up".
+local function facing(x, y, z, eye, scale)
+  local dx, dy, dz = eye.x - x, eye.y - y, eye.z - z
+  local flat = math.sqrt(dx * dx + dz * dz)
+  local distance = math.sqrt(flat * flat + dy * dy)
+  local yaw, pitch = atan2(dx, dz), -atan2(dy, flat)
+  local size = math.max(0.02, distance * 0.005) * (tonumber(scale) or 1)
+  local up = LINE * size
+  return { distance = distance, size = size, rotX = math.deg(pitch) % 360, rotY = math.deg(yaw) % 360,
+    ux = math.sin(yaw) * math.sin(pitch) * up, uy = math.cos(pitch) * up, uz = math.cos(yaw) * math.sin(pitch) * up }
+end
+
+local function sign(key, content, colour, x, y, z, f, lift)
+  return { key = key, type = "Text", props = {
+    x = x + f.ux * lift, y = y + f.uy * lift, z = z + f.uz * lift,
+    rotX = f.rotX, rotY = f.rotY, content = content, color = colour, fontSize = f.size,
+    center = true, depthTest = false, culling = false } }
+end
+
 --- Overlay items for `buildings` (hud.settled) seen from `eye`. Text turns to
 --- the wearer and grows with distance, so it stays readable; everything is
 --- drawn through walls.
@@ -213,27 +235,12 @@ function hud.markers(buildings, cfg, eye)
   for _, b in ipairs(buildings) do
     if b.x and b.y and b.z and (b.level == "bad" or cfg.markWarnings) then
       local x, y, z = b.x + 0.5, b.y + 2.5, b.z + 0.5
-      local dx, dy, dz = eye.x - x, eye.y - y, eye.z - z
-      local flat = math.sqrt(dx * dx + dz * dz)
-      local distance = math.sqrt(flat * flat + dy * dy)
-      local yaw, pitch = atan2(dx, dz), -atan2(dy, flat)
-      local size = math.max(0.02, distance * 0.005) * (tonumber(cfg.markerSize) or 1)
+      local f = facing(x, y, z, eye, cfg.markerSize)
+      local distance = f.distance
       local colour = b.level == "bad" and C.bad or C.warn
-
-      -- One text line further up, along the tilted sign.
-      local up = LINE * size
-      local ux = math.sin(yaw) * math.sin(pitch) * up
-      local uy = math.cos(pitch) * up
-      local uz = math.cos(yaw) * math.sin(pitch) * up
-      local function text(key, content, col, lift)
-        items[#items + 1] = { key = key .. b.id, type = "Text", props = {
-          x = x + ux * lift, y = y + uy * lift, z = z + uz * lift,
-          rotX = math.deg(pitch) % 360, rotY = math.deg(yaw) % 360,
-          content = content, color = col, fontSize = size,
-          center = true, depthTest = false, culling = false } }
-      end
-      text("name", b.name, C.text, 1)
-      text("why", ("%s - %dm"):format(capital(b.why), math.floor(distance + 0.5)), colour, 0)
+      items[#items + 1] = sign("name" .. b.id, b.name, C.text, x, y, z, f, 1)
+      items[#items + 1] = sign("why" .. b.id, ("%s - %dm"):format(capital(b.why), math.floor(distance + 0.5)),
+        colour, x, y, z, f, 0)
       if cfg.beams then
         local width = math.max(0.25, distance * 0.004)
         items[#items + 1] = { key = "beam" .. b.id, type = "Box", props = {
@@ -245,10 +252,47 @@ function hud.markers(buildings, cfg, eye)
   return items
 end
 
---- Everything to draw right now. view: { eye, dimension, w, h }
+local LABELLED = 5   -- only the closest debris gets its distance written on it
+
+--- Glowing blocks where the debris is. ores: OreFinder:nearest().
+function hud.ores(ores, cfg, eye)
+  local items = {}
+  for i, o in ipairs(ores) do
+    local key = ("%d,%d,%d"):format(o.x, o.y, o.z)
+    local x, y, z = o.x + 0.5, o.y + 0.5, o.z + 0.5
+    items[#items + 1] = { key = "ore" .. key, type = "Box", props = {
+      x = x, y = y, z = z, sizeX = 1.02, sizeY = 1.02, sizeZ = 1.02,
+      color = C.debris, opacity = 0.4, depthTest = false, depthMask = false, culling = false } }
+    if i <= LABELLED then
+      items[#items + 1] = sign("far" .. key, ("%dm"):format(math.floor(o.distance + 0.5)), C.text,
+        x, y, z, facing(x, y, z, eye, cfg.markerSize), 0.4)
+    end
+  end
+  return items
+end
+
+--- The corner display's line about debris. finder: { ores, error }
+function hud.oreLine(finder)
+  local ores = finder.ores
+  if finder.error and #ores == 0 then
+    return { text = util.truncate("Geo Scanner: " .. finder.error, MAX_CHARS), colour = C.warn }
+  elseif #ores == 0 then
+    return { text = "No ancient debris nearby", colour = C.muted }
+  end
+  return { text = ("Ancient debris: %d, nearest %dm"):format(#ores, math.floor(ores[1].distance + 0.5)),
+    colour = C.debris }
+end
+
+--- Everything to draw right now. view: { eye, dimension, w, h, finder =
+--- { ores, error } while looking for debris }
 function hud.items(data, cfg, view, buildings)
   if not cfg.show then return {} end
-  local items = hud.panel(hud.lines(data, cfg), cfg, view.w, view.h)
+  local lines = hud.lines(data, cfg)
+  if view.finder then table.insert(lines, 1, hud.oreLine(view.finder)) end
+  local items = hud.panel(lines, cfg, view.w, view.h)
+  if view.finder and view.eye then
+    for _, item in ipairs(hud.ores(view.finder.ores, cfg, view.eye)) do items[#items + 1] = item end
+  end
   if cfg.markers and data.online and view.eye and view.dimension == cfg.dimension then
     for _, item in ipairs(hud.markers(buildings, cfg, view.eye)) do items[#items + 1] = item end
   end

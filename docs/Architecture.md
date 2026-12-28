@@ -43,6 +43,7 @@ factoryos/
     building.lua            node side: gauges, ticker, packagers
     flow.lua                node side: per-minute in/out buckets
     map.lua                 map entities
+    ore_finder.lua          smart glasses: ancient debris from a Geo Scanner
     remotes.lua             pocket remote registry
     provision.lua           installer floppies + pocket installs
     codeserver.lua          serves code.manifest / code.file

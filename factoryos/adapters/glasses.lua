@@ -26,6 +26,17 @@ end
 --- The Overlay Module's functions, or nil when it isn't installed.
 function glasses.overlay() return module(glasses.OVERLAY) end
 
+--- A Geo Scanner installed in the glasses, or nil.
+function glasses.scanner()
+  for _, name in ipairs(peripheral.getNames()) do
+    if peripheral.hasType(name, "geo_scanner") then
+      local p = peripheral.wrap(name)
+      if p and p.scanBlocks then return p end
+    end
+  end
+  return nil
+end
+
 function glasses.hasHotkey()
   local ok, has = pcall(peripheral.call, glasses.SIDE, "hasModule", glasses.HOTKEY)
   return ok and has == true
