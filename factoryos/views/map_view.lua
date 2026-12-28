@@ -34,7 +34,7 @@ function MapView.new(opts)
   }, MapView)
 end
 
-local KIND_NAMES = { gps = "GPS host", main = "Main computer", building = "Building" }
+local KIND_NAMES = { gps = "GPS host", main = "Main computer", building = "Building", miner = "Miner" }
 local SOURCE_TEXT = { gps = "GPS", manual = "typed in", host = "host config" }
 
 local function find(list, kind, id)

@@ -47,6 +47,7 @@ local Gps = require("services.gps")
 local GpsEditor = require("ui.gps_editor")
 local Nodes = require("services.nodes")
 local Map = require("services.map")
+local Miners = require("services.miners")
 local CodeServer = require("services.codeserver")
 local Provision = require("services.provision")
 local Remotes = require("services.remotes")
@@ -349,9 +350,24 @@ pageCtx.github = github
 Nodes.install(server, nodes, { resetToken = function() return reset:token() end })
 pageCtx.nodes = nodes
 
--- Factory map (services/map.lua): buildings, GPS hosts and main by position.
+-- Miners (apps/miner.lua, services/miners.lua): tracked miners report what
+-- they are doing; the Miners page and map follow them.
+local MINER_TEXT = { joined = "joined", online = "is back", offline = "is out of reach" }
+local miners = Miners.new({
+  config = config,
+  onEvent = function(kind, m)
+    api.notice(server, "info", ('Miner "%s" %s'):format(m.report.name, MINER_TEXT[kind] or kind))
+    displays:refreshAvailability()
+    if not editing then drawHome() end
+  end,
+  onChange = function() app:invalidate() end,
+})
+Miners.install(server, miners)
+pageCtx.miners = miners
+
+-- Factory map (services/map.lua): buildings, miners, GPS hosts and main by position.
 -- Main's own position is its GPS fix, else main.cfg `pos` (terminal: G GPS).
-local map = Map.new({ nodes = nodes, gps = gps, cfg = cfg, save = pageCtx.saveCfg })
+local map = Map.new({ nodes = nodes, miners = miners, gps = gps, cfg = cfg, save = pageCtx.saveCfg })
 Map.install(server, map)
 pageCtx.map = map
 require("ui.map_menu").register()
@@ -646,6 +662,7 @@ end)
 
 app:every(5, function()
   nodes:tick()
+  miners:tick()
   -- Optional-peripheral blocks on building nodes also mean their mod is installed.
   -- Some features (the Colony page) also run on a building's block.
   local types = {}
@@ -706,7 +723,7 @@ app:on("peripheral_detach", onPeripheralChange)
 local menuCtx = {
   root = ROOT, app = app, server = server, config = config, cfg = cfg,
   stock = stock, actions = actions, alerts = alerts, sound = sound, health = health,
-  nodes = nodes, provision = provision, remotes = remotes, updater = updater, history = history,
+  nodes = nodes, miners = miners, provision = provision, remotes = remotes, updater = updater, history = history,
   gps = gps, displays = displays, reset = reset, map = map, github = github, caps = caps,
   onModsChanged = function() publishCaps(); app:invalidate() end,
   statusLines = function() return statusLines end,

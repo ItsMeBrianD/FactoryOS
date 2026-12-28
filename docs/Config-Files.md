@@ -15,19 +15,21 @@ defaults on first load, and you can edit them in game (`edit /factoryos/config/m
 | `config/gps.cfg` | GPS host | The host's own position `{ x, y, z }` |
 | `config/gps_host.cfg` | GPS host | `server`, `modem` |
 | `config/nodes.cfg` | main | Known buildings `{ [id] = { name, pos, posSource } }` |
+| `config/miners.cfg` | main | Known miners `{ [id] = { name, pos } }` (last position) |
+| `config/miner.cfg` | miner | `name`, `server`, `modem`, `controllers`, `inputs`, `drive`, `turn`, `maxRpm`, `drillRpm`, `drillRamp`, `forward`, `hold` ([Miner](Miner#settings)) |
 | `config/remotes.cfg` | main | Pocket remotes `{ uid, id, label, version, installedAt, lastSeen }`, `next` |
 | `config/reset.cfg` | main | Current reset token |
 | `config/sound.cfg` | all | `enabled`, `speaker`, `volume`, `cooldownSeconds`, `autoActions`, `cues` |
 | `config/node.cfg` | node | `name`, `server`, `modem`, `monitor`, `textScale`, `resetToken`, `pos`, `posOffset` |
 | `config/pocket.cfg` | pocket | `server`, `modem`, `refreshSeconds`, `timeout`, `sort`, `orderCount`, `page` |
-| `config/glasses.cfg` | smart glasses | `show`, `corner`, `textSize`, `background`, `status`, `problems`, `lowStock`, `orders`, `maxLines`, `markers`, `markWarnings`, `beams`, `markerSize`, `markerDelay`, `dimension`, `debris`, `server`, `modem` |
+| `config/glasses.cfg` | smart glasses | `show`, `corner`, `textSize`, `background`, `status`, `problems`, `lowStock`, `orders`, `miners`, `maxLines`, `markers`, `markWarnings`, `beams`, `markerSize`, `markerDelay`, `dimension`, `debris`, `server`, `modem` |
 | `data/history/` | main | Stock history tiers + `keys.txt` |
 | `data/displays.dat` | main | Monitor page picks, per-monitor text sizes, and the chart item for unlocked monitors |
 | `data/flow.dat` | node | Per-minute in/out counts |
 | `logs/latest.log` | main, node, GPS | Log. The pocket uses `logs/pocket.log`, smart glasses `logs/glasses.log`. |
 | `VERSION` | all | Version token. A change triggers a restart. |
-| `ROLE` | node / GPS / pocket | `node`, `gps` or `pocket` |
-| `SYNCED` | node / GPS / pocket | Version last synced from main |
+| `ROLE` | node / GPS / miner / pocket | `node`, `gps`, `miner` or `pocket` |
+| `SYNCED` | node / GPS / miner / pocket | Version last synced from main |
 | `REMOTE` | pocket | Install token, which matches the remote to main's entry |
 | `config/mods.cfg` | main | Optional mods: `advancedperipherals`, `toms_peripherals` = `"auto"` / `true` / `false`; `features` `{ ["ap.chat"] = false }` switches a feature off ([Advanced Peripherals](Advanced-Peripherals)) |
 | `config/chat.cfg` | main | Chat Box: `enabled`, `prefix`, `levels`, `player`, `toast`, `range`, `commands`, `command`, `allow` |

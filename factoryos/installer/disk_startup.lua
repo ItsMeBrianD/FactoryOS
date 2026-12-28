@@ -5,9 +5,10 @@
 --
 -- Boot any computer with this disk in an attached disk drive:
 --   * a fresh computer: asks what it should be, a building node (asks for the
---     building's name) or a GPS host (apps/gps_host.lua), downloads it from
---     main, checks every file, and starts it. Updates after that come from main.
---   * a node or GPS host that's already installed: press R to reinstall,
+--     building's name), a GPS host (apps/gps_host.lua) or a miner
+--     (apps/miner.lua, asks for its name), downloads it from main, checks every
+--     file, and starts it. Updates after that come from main.
+--   * a node, GPS host or miner that's already installed: press R to reinstall,
 --     rename or change role, otherwise it boots normally after a few seconds.
 --   * the main computer or a pocket remote: boots normally.
 -- (Pocket remotes are made by putting the pocket into main's disk drive.)
@@ -28,10 +29,11 @@ local KEY = auth and auth.load(fs.combine(DISK, "auth.cfg"))
 local LOCAL_KEY = "/" .. fs.combine(DEST, "config/auth.cfg")
 local PROTO = KEY and auth.protocol(KEY.id)
 local HOST = KEY and auth.hostname(KEY.id)
-local APPS = { node = "apps/node.lua", gps = "apps/gps_host.lua" }   -- core/nodefiles.lua APPS
+local APPS = { node = "apps/node.lua", gps = "apps/gps_host.lua", miner = "apps/miner.lua" }   -- core/nodefiles.lua APPS
 local STARTUP = {
   node = '-- FactoryOS building node (written by the installer disk).\nshell.run("/factoryos/apps/node.lua")\n',
   gps = '-- FactoryOS GPS host (written by the installer disk).\nshell.run("/factoryos/apps/gps_host.lua")\n',
+  miner = '-- FactoryOS miner (written by the installer disk).\nshell.run("/factoryos/apps/miner.lua")\n',
 }
 
 local function readFile(path)
@@ -171,8 +173,14 @@ end
 -- Install
 ---------------------------------------------------------------------------
 
-local function loadNodeConfig()
-  local raw = readFile(fs.combine(DEST, "config/node.cfg"))
+-- Roles with a name: the question, the default and the config it goes in.
+local NAMED = {
+  node = { ask = "What is this building called?", default = "Building ", file = "config/node.cfg" },
+  miner = { ask = "What is this miner called?", default = "Miner ", file = "config/miner.cfg" },
+}
+
+local function loadNamed(role)
+  local raw = readFile(fs.combine(DEST, NAMED[role].file))
   local cfg = raw and textutils.unserialize(raw)
   return type(cfg) == "table" and cfg or {}
 end
@@ -181,14 +189,16 @@ local function askRole(current)
   print("What should this computer be?")
   print("  1  Building node (reports a building to main)")
   print("  2  GPS host (needs an ender/wireless modem)")
-  local default = current == "gps" and "2" or "1"
+  print("  3  Miner (drives a tracked Create: Offroad miner)")
+  local default = current == "gps" and "2" or current == "miner" and "3" or "1"
   while true do
     write("> ")
     local answer = (read(nil, nil, nil, default) or ""):match("^%s*(.-)%s*$"):lower()
     if answer == "" then answer = default end
     if answer == "1" or answer:sub(1, 1) == "b" or answer:sub(1, 1) == "n" then return "node" end
     if answer == "2" or answer:sub(1, 1) == "g" then return "gps" end
-    print("Type 1 or 2.")
+    if answer == "3" or answer:sub(1, 1) == "m" then return "miner" end
+    print("Type 1, 2 or 3.")
   end
 end
 
@@ -227,8 +237,9 @@ local function install(currentRole)
   print()
 
   local existing = readFile("/startup.lua") or readFile("/startup")
-  if existing and not existing:find("factoryos/apps/node.lua", 1, true)
-      and not existing:find("factoryos/apps/gps_host.lua", 1, true) then
+  local ours = false
+  for _, app in pairs(APPS) do ours = ours or (existing and existing:find("factoryos/" .. app, 1, true)) end
+  if existing and not ours then
     say(colors.orange, "This computer already has a startup program.")
     write("Replace it with FactoryOS? (y/n) ")
     if read():lower():sub(1, 1) ~= "y" then
@@ -239,11 +250,11 @@ local function install(currentRole)
 
   local role = askRole(currentRole)
   local name
-  if role == "node" then
-    local cfg = loadNodeConfig()
-    local default = cfg.name or os.getComputerLabel() or ("Building " .. os.getComputerID())
+  local named = NAMED[role]
+  if named then
+    local default = loadNamed(role).name or os.getComputerLabel() or (named.default .. os.getComputerID())
     print()
-    print("What is this building called?")
+    print(named.ask)
     write("> ")
     name = (read(nil, nil, nil, default) or ""):match("^%s*(.-)%s*$")
     if name == "" then name = default end
@@ -262,10 +273,10 @@ local function install(currentRole)
   writeFile(fs.combine(DEST, "VERSION"), got.version .. "\n")
   writeFile(fs.combine(DEST, "SYNCED"), got.version .. "\n")
   writeFile(fs.combine(DEST, "ROLE"), role .. "\n")
-  if role == "node" then
-    local cfg = loadNodeConfig()
+  if named then
+    local cfg = loadNamed(role)
     cfg.name = name
-    writeFile(fs.combine(DEST, "config/node.cfg"), textutils.serialize(cfg))
+    writeFile(fs.combine(DEST, named.file), textutils.serialize(cfg))
     pcall(os.setComputerLabel, name)
   elseif not os.getComputerLabel() then
     pcall(os.setComputerLabel, "GPS " .. os.getComputerID())
@@ -273,7 +284,7 @@ local function install(currentRole)
   if fs.exists("/startup") and not fs.isDir("/startup") then fs.delete("/startup") end
   writeFile("/startup.lua", STARTUP[role])
 
-  say(colors.lime, ("Installed %s (%d files, %s)."):format(role == "node" and ('"' .. name .. '"') or "the GPS host",
+  say(colors.lime, ("Installed %s (%d files, %s)."):format(name and ('"' .. name .. '"') or "the GPS host",
     got.count, got.version))
   print("Take the disk out. It only runs again if you press R")
   print("while this computer starts.")
@@ -321,8 +332,8 @@ end
 
 if role then
   pair()
-  if role == "node" then
-    say(colors.cyan, ('FactoryOS node "%s" is installed.'):format(loadNodeConfig().name or "this building"))
+  if NAMED[role] then
+    say(colors.cyan, ('FactoryOS %s "%s" is installed.'):format(role, loadNamed(role).name or "?"))
   else
     say(colors.cyan, "FactoryOS GPS host is installed.")
   end

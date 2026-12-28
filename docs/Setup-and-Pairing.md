@@ -33,14 +33,14 @@ Ender modems reach the whole world, so each factory keeps its own network:
   in a drive and it copies the new key by itself, with no reinstall. Put a pocket in main's
   drive to give it the current key.
 
-## 3. Installer floppy (nodes and GPS hosts)
+## 3. Installer floppy (nodes, GPS hosts and miners)
 1. Put a disk drive next to main and insert a **blank** floppy. Main writes the network
    installer (`installer/disk_startup.lua` as `startup.lua`, about 10 KB, plus the key), labels it
    "FactoryOS Installer", beeps and shows a notice. Disks with other files are left
    alone. An installer disk left in the drive is refreshed whenever main's version or
    key changes. You can also (re)write a disk from **I Installer disk**.
 2. Put the disk in a drive next to a fresh computer that has a modem and turn it on. It
-   asks: **building node** (plus the building's name) or **GPS host**. It copies the key,
+   asks: **building node** (plus the building's name), **GPS host** or **miner** (plus its name, see [Miner](Miner)). It copies the key,
    finds main, downloads the node file set (`core/nodefiles.lua`) over the modem,
    checks every file and starts. If main doesn't answer, press R to retry. Nothing is
    written until every file arrived.

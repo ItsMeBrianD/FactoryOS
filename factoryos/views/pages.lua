@@ -9,6 +9,7 @@
 -- New page: write views/<name>_view.lua, then add one pages.register{} below.
 
 local pages = require("ui.pages")
+local Miners = require("services.miners")
 local tabs = require("ui.tabs")
 local StockView = require("views.stock_view")
 local ChartView = require("views.chart_view")
@@ -16,6 +17,7 @@ local ActionsView = require("views.actions_view")
 local HealthView = require("views.health_view")
 local BuildingsView = require("views.buildings_view")
 local MapView = require("views.map_view")
+local MinersView = require("views.miners_view")
 
 --- A page that is one view.
 local function single(view)
@@ -123,6 +125,25 @@ pages.register({
 -- Map: buildings, GPS hosts and main at their positions (services/map.lua).
 pages.register({ id = "map", title = "Factory map", order = 45, available = function(ctx) return ctx.map ~= nil end,
   create = function(ctx) return single(MapView.new({ map = ctx.map, nodes = ctx.nodes })) end })
+
+-- Miners: what each tracked miner is doing (services/miners.lua); shown once
+-- one has reported in. Its tab turns red / orange when one needs attention.
+pages.register({
+  id = "miners", title = "Miners", order = 47,
+  tab = { label = "Miners", short = "Mine", optional = true },
+  tabColour = function(ctx, active)
+    if active then return nil end
+    local worst
+    for _, m in ipairs(ctx.miners:list()) do
+      local status = Miners.status(m)
+      if status == "crit" then return colors.red end
+      if status == "warn" then worst = colors.orange end
+    end
+    return worst
+  end,
+  available = function(ctx) return ctx.miners ~= nil and ctx.miners:count() > 0 end,
+  create = function(ctx) return single(MinersView.new({ miners = ctx.miners })) end,
+})
 
 -- System: version, uptime, buildings (read-only; "Reset all data" is only in
 -- main's terminal menu). Its tab is dropped on the smallest

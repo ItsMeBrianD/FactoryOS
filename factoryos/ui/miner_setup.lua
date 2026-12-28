@@ -1,0 +1,192 @@
+-- ui/miner_setup.lua
+-- Setup screens on a miner's own terminal (apps/miner.lua). Both change `cfg`
+-- (config/miner.cfg) and return true when there is something to save.
+--
+--   Setup.tracks(cfg)     spins each Rotation Speed Controller for a moment and
+--                         asks what moved: left track, right track or drill
+--   Setup.controls(cfg)   asks for each control in turn and finds the cable bus
+--                         channel that moved, so nobody has to type channels
+--
+-- The caller stops the drive first (Drive:pause()).
+
+local Controls = require("services.miner_controls")
+local Drive = require("services.miner_drive")
+
+local Setup = {}
+
+Setup.TEST_RPM = 32
+Setup.TEST_SECONDS = 2
+
+local function heading(text)
+  term.setBackgroundColor(colors.black)
+  term.clear()
+  term.setCursorPos(1, 1)
+  term.setTextColor(colors.cyan)
+  print(text)
+  term.setTextColor(colors.white)
+end
+
+local function say(colour, text)
+  term.setTextColor(colour)
+  print(text)
+  term.setTextColor(colors.white)
+end
+
+local function finish(ok, text)
+  print()
+  say(ok and colors.lime or colors.orange, text)
+  write("Press Enter. ")
+  read()
+  return ok
+end
+
+--- Ask until the answer starts with one of `letters`.
+local function ask(question, letters)
+  while true do
+    write(question)
+    local a = (read() or ""):lower():match("^%s*(%a)")
+    if a and letters:find(a, 1, true) then return a end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Tracks and drill
+---------------------------------------------------------------------------
+
+function Setup.tracks(cfg)
+  heading("Tracks and drill")
+  local names = Drive.speedControllers()
+  if #names == 0 then
+    return finish(false, "No Rotation Speed Controller found. Put an Avionics Controller against this computer.")
+  end
+  print(("%d speed controller(s). Each one turns for %d s:"):format(#names, Setup.TEST_SECONDS))
+  print("watch what moves, then answer. Keep clear of")
+  print("the drill.")
+  write("Press Enter to start. ")
+  read()
+  local found = {}
+  local PART = { l = "left", r = "right", d = "drill" }
+  local function turn(name)
+    pcall(peripheral.call, name, "setTargetSpeed", Setup.TEST_RPM)
+    -- Whatever ends the wait (Ctrl+T too), it must not keep turning.
+    local ok, err = pcall(sleep, Setup.TEST_SECONDS)
+    pcall(peripheral.call, name, "setTargetSpeed", 0)
+    if not ok then error(err, 0) end
+  end
+  for i, name in ipairs(names) do
+    -- One that is something else (a pump, say) goes back to its own speed.
+    local _, before = pcall(peripheral.call, name, "getTargetSpeed")
+    local answer
+    repeat
+      print()
+      print(("%d/%d %s turning..."):format(i, #names, name))
+      turn(name)
+      answer = ask("[l]eft [r]ight [d]rill [o]ther [a]gain? ", "lrdoa")
+    until answer ~= "a"
+    local part = PART[answer]
+    if part then
+      local question = part == "drill" and "Did it turn the right way? [y/n] "
+        or "Did that track pull forward? [y/n] "
+      if found[part] then say(colors.orange, "Replaces " .. found[part].name) end
+      found[part] = { name = name, invert = ask(question, "yn") == "n" }
+    elseif type(before) == "number" then
+      pcall(peripheral.call, name, "setTargetSpeed", before)
+    end
+  end
+  if not (found.left and found.right) then
+    return finish(false, "A left and a right track are needed. Nothing was changed.")
+  end
+  cfg.controllers = found
+  cfg.forward = false      -- may push the other way now: measured again
+  return finish(true, found.drill and "Saved." or "Saved, without a drill.")
+end
+
+---------------------------------------------------------------------------
+-- Controls
+---------------------------------------------------------------------------
+
+Setup.CONTROLS = {
+  { id = "left", text = "Steer LEFT" },
+  { id = "right", text = "Steer RIGHT" },
+  { id = "forward", text = "Throttle FORWARD" },
+  { id = "back", text = "Throttle BACK" },
+  { id = "drill", text = "DRILL on", switch = true },
+  { id = "hold", text = "TUNNEL HOLD on", switch = true },
+}
+
+--- Watch the buses until test(snapshot) is true. False after `seconds`, or
+--- (without a time limit) when S is pressed.
+local function watch(buses, seconds, test)
+  local start = os.clock()
+  while not seconds or os.clock() - start < seconds do
+    if test(Controls.snapshot(buses)) then return true end
+    local timer = os.startTimer(0.1)
+    while true do
+      local event, a = os.pullEvent()
+      if event == "timer" and a == timer then break end
+      if event == "char" and a:lower() == "s" and not seconds then
+        os.cancelTimer(timer)
+        return false
+      end
+    end
+  end
+  return false
+end
+
+function Setup.controls(cfg)
+  heading("Controls")
+  local buses = Controls.buses()
+  if #buses == 0 then
+    return finish(false, "No Multi-Channel Cable Bus found. Put one against this computer and run a cable to it from each control.")
+  end
+  print("Put every control in neutral, then press Enter.")
+  read()
+  local rest, found, used = Controls.snapshot(buses), {}, {}
+  local function neutral(now) return Controls.risen(rest, now) == nil end
+  local function moved(now) return not neutral(now) end
+
+  for _, control in ipairs(Setup.CONTROLS) do
+    local input
+    repeat
+      print()
+      print(control.text .. " and keep it there (S = skip)")
+      if not watch(buses, nil, moved) then
+        say(colors.lightGray, "  skipped")
+        break
+      end
+      sleep(0.5)   -- let an analog control get to its end
+      local bus, channel = Controls.risen(rest, Controls.snapshot(buses))
+      local id = bus and (bus .. "#" .. channel)
+      if not id then
+        say(colors.orange, "  It went back too soon. Again:")
+      elseif used[id] then
+        say(colors.orange, ("  Same channel as %s. Check the cable. Again:"):format(used[id]))
+      else
+        used[id] = control.id
+        input = { bus = bus, channel = channel }
+        say(colors.lime, ("  Channel %d. Now let go."):format(channel))
+      end
+      -- A switch stays on by itself; a button drops back and becomes a toggle.
+      if input and control.switch then
+        if watch(buses, 2, neutral) then
+          input.toggle = true
+          print("  A button: once for on, again for off.")
+        else
+          print("  A switch. Turn it off again.")
+        end
+      end
+      if not watch(buses, 0.3, neutral) then
+        print("  Waiting for neutral...")
+        while not watch(buses, 5, neutral) do end
+      end
+    until input
+    found[control.id] = input or false
+  end
+  if not (found.left and found.right and found.forward) then
+    return finish(false, "Left, right and forward are needed. Nothing was changed.")
+  end
+  cfg.inputs = found
+  return finish(true, "Saved.")
+end
+
+return Setup

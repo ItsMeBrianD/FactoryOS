@@ -32,6 +32,9 @@ building in trouble, seen through walls, with its distance.
 4. Choose what is shown on the glasses' own screen. With a **Smart Glasses Interface** you
    can open it while wearing them.
 
+Within 64 blocks of a [miner](Miner) the corner also shows what it is doing: direction,
+distance from the line, cargo, fuel and warnings. Switch it off with **Miner nearby**.
+
 A building needs a position on the map to get a marker.
 
 **Finding ancient debris:** add a **Geo Scanner** to the glasses. In the Nether, debris

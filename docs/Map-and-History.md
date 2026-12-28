@@ -14,6 +14,7 @@ screen (`services/map.lua`, `ui/map_draw.lua`).
   - Building dot: status colour (green ok, orange warn, red problem, red `x` offline).
   - A digit: several buildings in one spot.
   - `+`: GPS host.
+  - Arrow: a [miner](Miner), pointing the way it faces. A far away one sits at the edge.
   - Diamond: main.
 - Buildings without a position are listed beside or under the map.
 - Where to see it: the monitor `map` page, the Buildings page's **Map** button, or the pocket's

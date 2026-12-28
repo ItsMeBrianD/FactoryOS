@@ -10,7 +10,7 @@ or `< Back`. The top menu, in order:
 | **S** | Status | Live overview: computer id/label, version, uptime, modem + rednet, GPS, monitors, stock ticker, devices, buildings online/offline, low-stock count, machine health |
 | **F** | Factory | Name, factory id, key fingerprint, protocol, dropped messages. **N** rename (nothing needs re-pairing), **K** new key (asks first) |
 | **C** | Config | **H** Health gauges, **L** Low-stock alerts + sound, **A** Actions, **D** Addresses |
-| **B** | Buildings | Every node with online state and when it was last seen. Pick one for details or **Forget**. Rename a building on the node itself (N). |
+| **B** | Buildings | Every node with online state and when it was last seen. Pick one for details or **Forget**. Rename a building on the node itself (N). Miners are listed below the buildings; pick one to forget it. |
 | **P** | Remotes | Pocket remotes: name, id, last seen, version. Pick one to **N** rename (the pocket relabels itself on its next check-in) or **F** forget. |
 | **I** | Installer disk | Each drive and what's in it. Pick one to (re)write the installer, or to (re)install a pocket remote. |
 | **M** | Monitors | Each monitor's page, size and text scale. Pick one to change its page, or use **+** / **-** / **A** for the text size and **I** to identify it. **I** on the list identifies all. |

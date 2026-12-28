@@ -90,10 +90,14 @@
 --   code.file { path } -> { path, content }   node code, see core/nodefiles.lua
 --
 -- Factory map (services/map.lua; monitor page "map", pocket Buildings > Map):
---   map.list -> { entities = { {kind = "building"|"gps"|"main", id, name, x, y, z,
+--   map.list -> { entities = { {kind = "building"|"miner"|"gps"|"main", id, name, x, y, z,
 --                               status = "ok"|"warn"|"crit"|"offline",
 --                               source = "gps"|"manual"|"host"|nil}, ... }, main = entity }
 --               x/y/z are nil when the position is unknown
+--
+-- Ops for miners (apps/miner.lua; services/miners.lua has the fields):
+--   miners.report { name, version, state, hold?, pos?, cargo?, warnings, ... } -> true
+--   miners.list   -> { miners = { report + { id, online, ageSeconds }, ... } }
 --
 -- Ops for the main computer's monitors (ui/displays.lua, pages in views/pages.lua):
 --   display.list -> { monitors = { {name,w,h,scale,page,title,auto,locked,
@@ -118,6 +122,7 @@
 --   health   same payload as health.list, sent whenever a gauge changes
 --   runs     same payload as runs.list, sent whenever a run starts, moves,
 --            finishes or fades out (and once more when the last one clears)
+--   miners   same payload as miners.list, sent after every miners.report
 
 local protocol = {}
 

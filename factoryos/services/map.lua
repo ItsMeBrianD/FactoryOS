@@ -1,6 +1,7 @@
 -- services/map.lua
 -- The factory map's data on the main computer: every building (services/
--- nodes.lua, positions from their reports), every GPS host (services/gps.lua)
+-- nodes.lua, positions from their reports), every miner (services/miners.lua,
+-- moving), every GPS host (services/gps.lua)
 -- and main itself, as one list of entities.
 --
 -- Main's own position: its GPS fix (main pings the GPS hosts itself, see
@@ -8,9 +9,10 @@
 -- modem is mounted on, not the computer), else `pos = { x, y, z }` in
 -- config/main.cfg. Both are set from the terminal: G GPS > Main position.
 --
--- Entity: { kind = "building"|"gps"|"main", id, name, x, y, z (nil = position
+-- Entity: { kind = "building"|"miner"|"gps"|"main", id, name, x, y, z (nil = position
 --           unknown), status = "ok"|"warn"|"crit"|"offline", source =
 --           "gps"|"manual"|"host"|nil }
+--   miners also have `heading` (degrees, 0 = north, clockwise)
 --   building status: offline, else its machine health (bad = crit)
 --   GPS hosts: their configured position (source "host"); warn when their
 --   coords look off
@@ -18,19 +20,21 @@
 -- Op: map.list -> { entities = { entity, ... }, main = entity }
 
 local Position = require("core.position")
+local Miners = require("services.miners")
 
 local Map = {}
 Map.__index = Map
 
-Map.KIND_ORDER = { main = 1, building = 2, gps = 3 }
+Map.KIND_ORDER = { main = 1, building = 2, miner = 3, gps = 4 }
 
---- opts.nodes: services/nodes.lua; opts.gps: services/gps.lua (optional)
+--- opts.nodes: services/nodes.lua; opts.miners: services/miners.lua; opts.gps: services/gps.lua (optional)
 --- opts.cfg: main.cfg table (its `pos` is main's manual position); opts.save()
 --- opts.id / opts.label: main's computer id and label (default os.*)
 function Map.new(opts)
   opts = opts or {}
   return setmetatable({
     nodes = opts.nodes,
+    miners = opts.miners,
     gps = opts.gps,
     cfg = opts.cfg or {},
     save = opts.save,
@@ -95,13 +99,18 @@ function Map:mainEntity()
   return entity("main", self.id, name, p, "ok", source)
 end
 
---- Every entity: main first, then buildings by name, then GPS hosts by id.
+--- Every entity: main first, then buildings and miners by name, then GPS hosts by id.
 function Map:entities()
   local out = { self:mainEntity() }
   if self.nodes then
     for _, b in ipairs(self.nodes:list()) do
       out[#out + 1] = entity("building", b.id, b.name, b.pos, Map.buildingStatus(b), b.posSource)
     end
+  end
+  for _, m in ipairs(self.miners and self.miners:list() or {}) do
+    local e = entity("miner", m.id, m.name, m.pos, Miners.status(m), nil)
+    e.heading = m.heading
+    out[#out + 1] = e
   end
   if self.gps then
     local ok, p = pcall(self.gps.payload, self.gps)
