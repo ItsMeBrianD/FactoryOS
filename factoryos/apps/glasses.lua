@@ -1,7 +1,7 @@
 -- apps/glasses.lua
 -- FactoryOS on Advanced Peripherals smart glasses (Overlay Module + ender
 -- modem): markers over buildings in trouble and a corner display with
--- problems, low stock and orders. With a Geo Scanner they also show ores
+-- problems, low stock, orders and a miner close by. With a Geo Scanner they also show ores
 -- and other blocks (services/block_finder.lua). Read-only: it never changes the factory.
 --
 -- Installed, paired and updated like a pocket remote (core/pocketfiles.lua:
@@ -96,13 +96,15 @@ local client
 client = net.Client.new({
   server = cfg.server or nil,
   staleAfter = POLL_SECONDS * 4,
-  topics = { "health", "runs", "notice" },
+  topics = { "health", "runs", "miners", "notice" },
   onEvent = function(topic, payload)
     if type(payload) ~= "table" then return end
     if topic == "health" then
       data.health = payload
     elseif topic == "runs" then
       data.runs = payload.runs or {}
+    elseif topic == "miners" then
+      data.miners = payload.miners or {}
     elseif topic == "notice" then
       -- A building went offline, an item ran low...: look now, not in 5 s.
       app:after(0.5, function() poll() end)
@@ -121,6 +123,7 @@ function poll()
   if client.state ~= "online" then return end
   ask("map.list", "map")
   ask("alerts.list", "alerts")
+  ask("miners.list", "miners", "miners")
 end
 
 client.onState = function(state)

@@ -12,7 +12,7 @@
 -- column at most. Character cells are about 2:3 (6 x 9 pixels), so a row
 -- covers 1.5 times the blocks of a column and the map keeps its shape.
 -- Markers: building = status-coloured dot (x when offline, a digit when
--- several share one cell), GPS host = +, main = diamond, you = @. Names are
+-- several share one cell), miner = arrow the way it faces, GPS host = +, main = diamond, you = @. Names are
 -- put beside their marker where they don't run into anything else. Every
 -- cell is written once (row by row with blit), so nothing overlaps.
 
@@ -122,6 +122,8 @@ function MapDraw.statusColour(t, status)
   return t[key] or t.fg
 end
 
+local ARROWS = { "\30", "\16", "\31", "\17" }   -- north, east, south, west
+
 --- Marker character and colour for an entity.
 function MapDraw.marker(t, e)
   if e.kind == "self" then return "@", colors.magenta end
@@ -129,6 +131,10 @@ function MapDraw.marker(t, e)
   if e.kind == "gps" then
     return "+", e.status == "offline" and (t.dim or colors.gray)
       or (e.status == "warn" and (t.warn or colors.orange) or (t.accent or colors.cyan))
+  end
+  if e.kind == "miner" then
+    return ARROWS[math.floor((e.heading or 0) / 90 + 0.5) % 4 + 1],
+      e.status == "ok" and colors.lightBlue or MapDraw.statusColour(t, e.status)
   end
   return e.status == "offline" and "x" or "\7", MapDraw.statusColour(t, e.status)
 end
@@ -145,7 +151,7 @@ function MapDraw.legend(t, withSelf)
   return out
 end
 
-local PRIORITY = { self = 1, main = 2, building = 3, gps = 4 }
+local PRIORITY = { self = 1, main = 2, miner = 3, building = 4, gps = 5 }
 
 --- Work out the cells of a w x h map. Returns
 --- { view, cells = cells[row][col] = { ch, fg }, hits = { { entity, x, y, w } },
@@ -158,7 +164,11 @@ function MapDraw.layout(t, entities, w, h, opts)
   for _, e in ipairs(entities) do
     if e.x and e.z then list[#list + 1] = e end
   end
-  local view = opts.view or MapDraw.fit(list, w, h, opts)
+  -- A miner can be far out: don't shrink the factory for it. It then shows at
+  -- the edge, on the side where it is.
+  local fixed = {}
+  for _, e in ipairs(list) do if e.kind ~= "miner" then fixed[#fixed + 1] = e end end
+  local view = opts.view or MapDraw.fit(#fixed > 0 and fixed or list, w, h, opts)
   local cells, kind = {}, {}     -- kind[row][col] = "grid" | "marker" | "label"
   for row = 1, h do cells[row], kind[row] = {}, {} end
 

@@ -11,6 +11,7 @@ factoryos/
     pocket_update.lua       pocket recovery: re-fetch code from main
     node.lua                building node
     gps_host.lua            GPS host
+    miner.lua               tracked miner: drives it, reports to main
   core/
     app.lua                 event loop: on(event), every(s), after(s), invalidate
     auth.lua                factory key, sign / verify, "Not paired" screen
@@ -20,7 +21,7 @@ factoryos/
     log.lua                 levelled file logger
     net.lua                 rednet Server / Client (hello, sub, signing)
     protocol.lua            message shapes + the op / topic reference
-    nodefiles.lua           node / GPS file set, manifests, checksums
+    nodefiles.lua           node / GPS / miner file set, manifests, checksums
     pocketfiles.lua         pocket file set (FILES + require closure)
     nodesync.lua            pull changed code from main (sets node / pocket)
     pocketlink.lua          pocket heartbeat + code sync
@@ -47,6 +48,12 @@ factoryos/
     remotes.lua             pocket remote registry
     provision.lua           installer floppies + pocket installs
     codeserver.lua          serves code.manifest / code.file
+    miners.lua              main: miners and their reports
+    miner_drive.lua         miner: controls -> track and drill speeds
+    miner_controls.lua      miner: cable bus inputs
+    miner_sensors.lua       miner: cargo, fuel, stress, tilt, warnings
+    tunnel_hold.lua         miner: steering that stays on the block grid
+    suspension.lua          miner: suspension advice
     github.lua              main: check GitHub for new commits, download, apply
     reset.lua               reset all data + node reset token
     api.lua                 binds services to network ops
@@ -62,13 +69,14 @@ factoryos/
     action_editor.lua  alert_editor.lua  health_editor.lua  gps_editor.lua
     picker.lua  number_field.lua  recipe_grid.lua          editor widgets
     pocket_shell.lua  pocket_menu.lua  pocket_pages.lua    pocket frame, menu, page registry
+    miner_setup.lua         miner: track and control setup screens
     hud.lua                 smart glasses: corner display + markers (what to show)
     overlay.lua             smart glasses: sends only changes to the Overlay Module
     glasses_settings.lua    smart glasses: settings on their own screen
     glasses_finder.lua      smart glasses: block finder page (what to look for, colors, glow)
   views/
     pages.lua               registers the monitor pages
-    stock_view  actions_view  health_view  buildings_view  map_view  chart_view  system_view
+    stock_view  actions_view  health_view  buildings_view  map_view  miners_view  chart_view  system_view
     term_menu.lua           main's terminal menu (built-in sections)
     pocket_pages.lua        registers the pocket pages
     pocket_stock  pocket_order  pocket_actions  pocket_runlist  pocket_buildings

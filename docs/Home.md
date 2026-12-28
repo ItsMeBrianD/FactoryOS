@@ -25,6 +25,7 @@ wget run https://raw.githubusercontent.com/ItsMeBrianD/FactoryOS/main/install.lu
 - [Buildings, map and history](Map-and-History): building nodes, the factory map, stock charts
 - [Install and updates](Updates): the GitHub installer, self-update, rollback and auto-restart
 - [Reset all data](Reset-All-Data): what a reset wipes and what it keeps
+- [Miner](Miner): drive a tracked Create: Offroad miner and keep its tunnels on the block grid
 - [Printed guidebook](Guidebook): print the quick reference as an in-game book
 
 ## Reference

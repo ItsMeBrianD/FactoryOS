@@ -49,6 +49,11 @@ Main checks GitHub for a new commit (`services/github.lua`, `core/ghupdate.lua`)
   last check, API calls left, last error; **C** check now, **I** install latest, **B** roll
   back), the monitor System page and the pocket's Net page.
 
+- **Disk space:** FactoryOS is close to 1 MB, and CC: Tweaked gives each computer 1,000,000
+  bytes by default. An update also needs room for the new files and the backup. If main says
+  "not enough disk space", raise `computer_space_limit` in the server's
+  `computercraft-server.toml` (4000000 is plenty) and restart the server.
+
 ## Auto-restart on update
 - Every computer checks `/factoryos/VERSION` every 10 s and reboots 3 s after it changes
   (`core/updater.lua`). Main shows a banner on its monitors first.

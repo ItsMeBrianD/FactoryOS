@@ -10,6 +10,7 @@
 --   config/alerts.cfg     low-stock thresholds
 --   config/health.cfg     machine health gauge names / settings
 --   config/nodes.cfg      known buildings
+--   config/miners.cfg     known miners
 -- Wiped on building nodes (Reset.NODE_PATHS): data/ (in/out counts, flow.dat).
 -- Kept: code, VERSION / ROLE / SYNCED, logs, and settings: main.cfg (incl.
 -- its locked `monitors` pages), sound.cfg, gps.cfg (GPS hosts), remotes.cfg,
@@ -38,6 +39,7 @@ Reset.MAIN_PATHS = {
   "config/alerts.cfg",
   "config/health.cfg",
   "config/nodes.cfg",
+  "config/miners.cfg",
 }
 Reset.NODE_PATHS = { "data" }
 Reset.RESTART_SECONDS = 3        -- time for replies / notices to go out

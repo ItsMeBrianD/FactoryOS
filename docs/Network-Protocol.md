@@ -19,6 +19,7 @@
 | health | `health.list` (includes `gps`) | `services/api.lua` |
 | GPS | `gps.heartbeat`, `gps.status`, `gps.forget` | `services/gps.lua` |
 | nodes | `nodes.report`, `nodes.gauges`, `nodes.list`, `nodes.detail` | `services/nodes.lua` |
+| miners | `miners.report`, `miners.list` | `services/miners.lua` |
 | code | `code.manifest { set? }`, `code.file { path, set? }` (sets `node`, `pocket`) | `services/codeserver.lua` |
 | remotes | `remotes.heartbeat`, `remotes.list` | `services/remotes.lua` |
 | map | `map.list` | `services/map.lua` |
@@ -26,7 +27,7 @@
 | monitors | `display.list`, `display.set { name, page?, scale? }`, `display.identify` | `ui/displays.lua` |
 
 Topics pushed to subscribers: `stock`, `notice` (`{ level, text, sound? }`), `health`,
-`runs`, `caps` (same as `caps.list`, whenever peripherals or features change). Payloads are documented at the top of `core/protocol.lua` and in each
+`runs`, `miners` (same as `miners.list`, after every report), `caps` (same as `caps.list`, whenever peripherals or features change). Payloads are documented at the top of `core/protocol.lua` and in each
 service's header.
 
 See also: [Extending](Extending) (adding an op), [Architecture](Architecture).

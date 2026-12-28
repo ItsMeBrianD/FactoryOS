@@ -15,7 +15,7 @@ local util = require("core.util")
 local MapMenu = {}
 
 local STATUS_COLOURS = { ok = "lime", warn = "orange", crit = "red", offline = "red" }
-local KIND_TEXT = { main = "Main", building = "Bldg", gps = "GPS" }
+local KIND_TEXT = { main = "Main", building = "Bldg", gps = "GPS", miner = "Mine" }
 
 --- Rows for the entities page (exposed for tests).
 function MapMenu.rows(map)

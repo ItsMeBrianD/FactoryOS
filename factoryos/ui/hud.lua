@@ -5,10 +5,11 @@
 -- (ui/overlay.lua); does no networking and no drawing itself.
 --
 -- data: { map = map.list, health = health.list, alerts = alerts.list,
---         runs = { run, ... }, online = bool }   (core/protocol.lua)
+--         runs = { run, ... }, miners = { miner, ... }, online = bool }   (core/protocol.lua)
 -- cfg:  config/glasses.cfg, defaults in hud.DEFAULTS
 
 local util = require("core.util")
+local Miners = require("services.miners")
 local BlockFinder = require("services.block_finder")
 
 local atan2 = math.atan2 or math.atan   -- newer Lua: atan takes both
@@ -31,6 +32,7 @@ hud.DEFAULTS = {
   problems = true,            -- machine problems and offline buildings
   lowStock = true,
   orders = true,              -- sends in progress, just done or failed
+  miners = true,              -- what a miner within hud.MINER_RANGE blocks is doing
   maxLines = 4,               -- per section, then "+3 more"
 }
 
@@ -112,8 +114,41 @@ local function section(out, lines, max)
   end
 end
 
---- The corner display's lines: { { text, colour }, ... }
-function hud.lines(data, cfg)
+hud.MINER_RANGE = 64
+
+--- Lines about the miners near `eye` (all of them while eye is unknown).
+function hud.minerLines(miners, eye)
+  local out = {}
+  for _, m in ipairs(miners or {}) do
+    local p, close = m.pos, true
+    if p and eye then
+      close = (p.x - eye.x) ^ 2 + (p.y - eye.y) ^ 2 + (p.z - eye.z) ^ 2 <= hud.MINER_RANGE ^ 2
+    end
+    if m.online and close then
+      local on, bad = Miners.lineText(m), Miners.status(m) == "crit"
+      out[#out + 1] = { text = ("%s: %s"):format(m.name, Miners.stateText(m)), colour = bad and C.bad or C.text }
+      if on then out[#out + 1] = { text = "  " .. on, colour = m.hold.lined and C.ok or C.warn }
+      elseif m.holding and m.note and m.state ~= "error" then
+        out[#out + 1] = { text = "  Hold: " .. m.note, colour = C.warn }
+      end
+      if m.waiting then out[#out + 1] = { text = "  Drill waits until lined up", colour = C.warn } end
+      local parts = {}
+      if m.cargo and (m.cargo.size or 0) > 0 then
+        parts[1] = ("Cargo %d%%"):format(math.floor(m.cargo.used / m.cargo.size * 100 + 0.5))
+      end
+      local fluid = m.fluids and m.fluids[1]
+      if fluid then parts[#parts + 1] = ("%s %s mB"):format(fluid.name, util.formatCount(fluid.amount)) end
+      if #parts > 0 then out[#out + 1] = { text = "  " .. table.concat(parts, ", "), colour = C.muted } end
+      for _, w in ipairs(m.warnings or {}) do
+        out[#out + 1] = { text = "  " .. tostring(w.text), colour = w.level == "bad" and C.bad or C.warn }
+      end
+    end
+  end
+  return out
+end
+
+--- The corner display's lines: { { text, colour }, ... }. eye: the wearer.
+function hud.lines(data, cfg, eye)
   if not data.online then return { { text = "No link to main", colour = C.warn } } end
   local problems, low, orders, bad = {}, {}, {}, 0
 
@@ -155,6 +190,9 @@ function hud.lines(data, cfg)
     if #low > 0 then parts[#parts + 1] = #low .. " low" end
     out[1] = #parts > 0 and { text = table.concat(parts, ", "), colour = bad > 0 and C.bad or C.warn }
       or { text = "All good", colour = C.ok }
+  end
+  if cfg.miners then
+    for _, l in ipairs(hud.minerLines(data.miners, eye)) do out[#out + 1] = l end
   end
   local max = math.max(1, tonumber(cfg.maxLines) or 4)
   if cfg.problems then section(out, problems, max) end
@@ -330,7 +368,7 @@ end
 function hud.items(data, cfg, view, buildings)
   if not cfg.show then return {} end
   local lines = view.finder and hud.finderLines(view.finder, cfg) or {}
-  for _, l in ipairs(hud.lines(data, cfg)) do lines[#lines + 1] = l end
+  for _, l in ipairs(hud.lines(data, cfg, view.eye)) do lines[#lines + 1] = l end
   local items = hud.panel(lines, cfg, view.w, view.h)
   if view.finder and view.eye then
     for _, item in ipairs(hud.finds(view.finder, cfg, view.eye)) do items[#items + 1] = item end

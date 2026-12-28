@@ -18,6 +18,7 @@ Settings.ROWS = {
   { key = "problems", label = "  Problems" },
   { key = "lowStock", label = "  Low stock" },
   { key = "orders", label = "  Orders" },
+  { key = "miners", label = "  Miner nearby" },
   { key = "background", label = "  Dark background" },
   { key = "textSize", label = "  Text size", values = SIZES },
   { key = "markers", label = "Trouble markers" },

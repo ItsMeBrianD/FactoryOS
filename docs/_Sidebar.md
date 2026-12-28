@@ -18,6 +18,7 @@
 - [Printed guidebook](Guidebook)
 - [Advanced Peripherals](Advanced-Peripherals)
 - [MineColonies](MineColonies)
+- [Miner](Miner)
 
 **Reference**
 - [Config files](Config-Files)

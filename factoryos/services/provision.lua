@@ -120,7 +120,7 @@ function Provision.computerState(mount)
   }
   if role == pocketfiles.ROLE or (role == nil and fs.exists(fs.combine(root, pocketfiles.APP))) then
     st.state = "remote"
-  elseif role == "node" or role == "gps" then
+  elseif nodefiles.APPS[role] then
     st.state = "node"
   elseif fs.exists(fs.combine(root, "apps/main.lua")) then
     st.state = "main"
@@ -134,7 +134,7 @@ function Provision.computerState(mount)
 end
 
 local SKIP_TEXT = {
-  node = "That computer is a FactoryOS building node / GPS host, left alone.",
+  node = "That computer is a FactoryOS building node, GPS host or miner, left alone.",
   main = "That computer runs FactoryOS main, left alone.",
   other = "That computer has other files, left alone. Use a new pocket computer.",
 }
@@ -310,7 +310,7 @@ function Provision:check(side, opts)
     self.last = ("Installer disk in %s updated to %s"):format(side, version)
     return "refreshed"
   end
-  self:emit("info", ("Installer disk ready in %s. Put it in a drive next to a new computer (building node or GPS host, with a wireless modem) and turn it on. It holds the factory key: keep it safe.")
+  self:emit("info", ("Installer disk ready in %s. Put it in a drive next to a new computer (building node, GPS host or miner, with a wireless modem) and turn it on. It holds the factory key: keep it safe.")
     :format(side))
   return "written"
 end

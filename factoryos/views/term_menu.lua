@@ -34,6 +34,7 @@
 local Menu = require("ui.menu")
 local registry = require("ui.menu_registry")
 local util = require("core.util")
+local Miners = require("services.miners")
 
 local TermMenu = {}
 TermMenu.registry = registry
@@ -266,7 +267,8 @@ end
 
 function TermMenu.buildingRows(ctx)
   local list = call(ctx.nodes, "list") or {}
-  if #list == 0 then
+  local miners = call(ctx.miners, "list") or {}
+  if #list == 0 and #miners == 0 then
     return { { text = "No buildings yet. Make an installer disk (Installer disk)", colour = colors.lightGray },
              { text = "and boot a computer in each building with it.", colour = colors.lightGray } }
   end
@@ -278,6 +280,20 @@ function TermMenu.buildingRows(ctx)
       colour = n.online and colors.white or colors.lightGray,
       detailColour = n.online and colors.lime or colors.red,
       run = function() return nodeDetail(ctx, n.id) end,
+    }
+  end
+  if #miners > 0 then rows[#rows + 1] = { heading = true, text = "Miners" } end
+  for _, m in ipairs(miners) do
+    rows[#rows + 1] = {
+      text = m.name, detail = Miners.stateText(m) .. "  #" .. m.id,
+      colour = m.online and colors.white or colors.lightGray,
+      detailColour = m.online and colors.lime or colors.red,
+      run = function()
+        if Menu.confirm({ title = "Forget miner", danger = true, yes = "Forget",
+          text = ('Forget "%s" (#%d)? It joins again if it reports in.'):format(m.name, m.id) }) then
+          call(ctx.miners, "forget", m.id)
+        end
+      end,
     }
   end
   return rows

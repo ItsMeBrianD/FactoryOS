@@ -41,7 +41,7 @@ Use `require` (not a path string) so the pocket file set picks the view up autom
 plus `server:topic("name")` / `server:publish("name", data)` for pushes. Document it at the
 top of `core/protocol.lua`. On the pocket, check `client:supports("area.verb")`.
 
-**Node / GPS host module:** add its path to `nodefiles.FILES` in `core/nodefiles.lua`.
+**Node / GPS host / miner module:** add its path to `nodefiles.FILES` in `core/nodefiles.lua`.
 The list is explicit. Main serves exactly these files (`code.*` set `node`), writes them
 during installs, and `pair-computers.sh` reads the list.
 

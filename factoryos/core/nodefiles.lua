@@ -7,21 +7,23 @@
 --   services/provision.lua    (main computer writes them onto installer disks)
 --   core/nodesync.lua         (node downloads the ones that changed)
 --
--- The same files serve both remote roles: building nodes (apps/node.lua) and
--- GPS hosts (apps/gps_host.lua); /factoryos/ROLE says which one a computer is.
+-- The same files serve every remote role: building nodes (apps/node.lua), GPS
+-- hosts (apps/gps_host.lua) and miners (apps/miner.lua); /factoryos/ROLE says
+-- which one a computer is.
 -- Paths are relative to the FactoryOS root (/factoryos). Add a file here when
--- apps/node.lua or apps/gps_host.lua starts requiring a new module.
+-- one of those apps starts requiring a new module.
 
 local nodefiles = {}
 
 --- Entry program for each remote role (installer/disk_startup.lua mirrors this).
-nodefiles.APPS = { node = "apps/node.lua", gps = "apps/gps_host.lua" }
+nodefiles.APPS = { node = "apps/node.lua", gps = "apps/gps_host.lua", miner = "apps/miner.lua" }
 
 nodefiles.FILES = {
   "adapters/colony_integrator.lua",
   "adapters/kinetic.lua",
   "adapters/stock_ticker.lua",
   "apps/gps_host.lua",
+  "apps/miner.lua",
   "apps/node.lua",
   "core/app.lua",
   "core/auth.lua",
@@ -39,13 +41,19 @@ nodefiles.FILES = {
   "services/building.lua",
   "services/colony_reader.lua",
   "services/flow.lua",
+  "services/miner_controls.lua",
+  "services/miner_drive.lua",
+  "services/miner_sensors.lua",
   "services/reset.lua",
   "services/stock.lua",
+  "services/suspension.lua",
+  "services/tunnel_hold.lua",
+  "ui/miner_setup.lua",
   "ui/node_status.lua",
   "ui/scale.lua",
 }
 
-nodefiles.ROLE_FILE = "ROLE"      -- <root>/ROLE holds "node" (building) or "gps" (GPS host)
+nodefiles.ROLE_FILE = "ROLE"      -- <root>/ROLE holds "node" (building), "gps" (GPS host) or "miner"
 nodefiles.SYNCED_FILE = "SYNCED"  -- version a node last synced from main
 
 --- Adler-32 of a string (pure arithmetic, no bit library needed).
