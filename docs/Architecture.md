@@ -43,7 +43,7 @@ factoryos/
     building.lua            node side: gauges, ticker, packagers
     flow.lua                node side: per-minute in/out buckets
     map.lua                 map entities
-    ore_finder.lua          smart glasses: ancient debris from a Geo Scanner
+    block_finder.lua        smart glasses: ores and other blocks from a Geo Scanner
     remotes.lua             pocket remote registry
     provision.lua           installer floppies + pocket installs
     codeserver.lua          serves code.manifest / code.file
@@ -65,6 +65,7 @@ factoryos/
     hud.lua                 smart glasses: corner display + markers (what to show)
     overlay.lua             smart glasses: sends only changes to the Overlay Module
     glasses_settings.lua    smart glasses: settings on their own screen
+    glasses_finder.lua      smart glasses: block finder page (what to look for, colors, glow)
   views/
     pages.lua               registers the monitor pages
     stock_view  actions_view  health_view  buildings_view  map_view  chart_view  system_view
