@@ -2,15 +2,16 @@
 -- Setup screens on a miner's own terminal (apps/miner.lua). Both change `cfg`
 -- (config/miner.cfg) and return true when there is something to save.
 --
---   Setup.tracks(cfg)     spins each Rotation Speed Controller for a moment and
---                         asks what moved: left track, right track or drill
+--   Setup.tracks(cfg)     finds what can turn the tracks (services/miner_motors.lua),
+--                         spins each for a moment and asks what moved: left
+--                         track, right track or drill
 --   Setup.controls(cfg)   asks for each control in turn and finds the cable bus
 --                         channel that moved, so nobody has to type channels
 --
 -- The caller stops the drive first (Drive:pause()).
 
 local Controls = require("services.miner_controls")
-local Drive = require("services.miner_drive")
+local Motors = require("services.miner_motors")
 
 local Setup = {}
 
@@ -55,42 +56,48 @@ end
 
 function Setup.tracks(cfg)
   heading("Tracks and drill")
-  local names = Drive.speedControllers()
-  if #names == 0 then
-    return finish(false, "No Rotation Speed Controller found. Put an Avionics Controller against this computer.")
+  if #Motors.find(Motors.CONTROLLER) + #Motors.find(Motors.GEARSHIFT) == 0 then
+    return finish(false, "No Rotation Speed Controller or Directional Gearshift found. "
+      .. "Put an Avionics Controller against this computer.")
   end
-  print(("%d speed controller(s). Each one turns for %d s:"):format(#names, Setup.TEST_SECONDS))
-  print("watch what moves, then answer. Keep clear of")
-  print("the drill.")
+  print("Start the engine and keep clear: the miner")
+  print("moves and the drill turns. Each part turns for")
+  print(("%d s: watch what moves, then answer."):format(Setup.TEST_SECONDS))
   write("Press Enter to start. ")
   read()
+  print("Looking for parts...")
+  local specs, problems = Motors.discover()
+  for _, text in ipairs(problems) do say(colors.orange, text) end
   local found = {}
   local PART = { l = "left", r = "right", d = "drill" }
-  local function turn(name)
-    pcall(peripheral.call, name, "setTargetSpeed", Setup.TEST_RPM)
+  local function turn(motor)
+    motor:forget()
+    motor:set(Setup.TEST_RPM)
     -- Whatever ends the wait (Ctrl+T too), it must not keep turning.
     local ok, err = pcall(sleep, Setup.TEST_SECONDS)
-    pcall(peripheral.call, name, "setTargetSpeed", 0)
+    motor:forget()
+    motor:set(0)
     if not ok then error(err, 0) end
   end
-  for i, name in ipairs(names) do
-    -- One that is something else (a pump, say) goes back to its own speed.
-    local _, before = pcall(peripheral.call, name, "getTargetSpeed")
-    local answer
+  for i, spec in ipairs(specs) do
+    local motor, before, answer = Motors.new(spec, cfg.maxRpm), Motors.before(spec), nil
     repeat
       print()
-      print(("%d/%d %s turning..."):format(i, #names, name))
-      turn(name)
+      print(("%d/%d %s turning..."):format(i, #specs, spec.name or spec.gearshift))
+      turn(motor)
       answer = ask("[l]eft [r]ight [d]rill [o]ther [a]gain? ", "lrdoa")
     until answer ~= "a"
     local part = PART[answer]
-    if part then
+    if part and part ~= "drill" and not Motors.canDrive(spec) then
+      say(colors.orange, "Can't set that track's speed. It needs a track from Bits 'n' Tracks CE 3.2.0 or newer, or a Rotation Speed Controller.")
+    elseif part then
       local question = part == "drill" and "Did it turn the right way? [y/n] "
         or "Did that track pull forward? [y/n] "
-      if found[part] then say(colors.orange, "Replaces " .. found[part].name) end
-      found[part] = { name = name, invert = ask(question, "yn") == "n" }
-    elseif type(before) == "number" then
-      pcall(peripheral.call, name, "setTargetSpeed", before)
+      if found[part] then say(colors.orange, "Replaces " .. (found[part].name or found[part].gearshift)) end
+      spec.invert = ask(question, "yn") == "n"
+      found[part] = spec
+    else
+      Motors.restore(spec, before)
     end
   end
   if not (found.left and found.right) then

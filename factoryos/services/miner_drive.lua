@@ -1,10 +1,11 @@
 -- services/miner_drive.lua
 -- Drives a tracked miner (apps/miner.lua): turns the driver's controls
--- (services/miner_controls.lua) into speeds for the two track Rotation Speed
--- Controllers (skid steering) and the drill's, with tunnel hold
--- (services/tunnel_hold.lua). It needs nothing from main or the network.
+-- (services/miner_controls.lua) into speeds for the two tracks (skid steering)
+-- and the drill (services/miner_motors.lua: speed controllers, or gearshifts
+-- with track brakes), with tunnel hold (services/tunnel_hold.lua). It needs
+-- nothing from main or the network.
 --
--- A speed controller keeps its last speed when the computer stops, so every
+-- They keep turning when the computer stops, so every
 -- way out of driving sets them to 0: setup(), stop() and any error.
 --
 --   local drive = Drive.new({ cfg = cfg, save = fn })
@@ -16,18 +17,18 @@
 local log = require("core.log")
 local util = require("core.util")
 local Controls = require("services.miner_controls")
+local Motors = require("services.miner_motors")
 local Hold = require("services.tunnel_hold")
 
 local Drive = {}
 Drive.__index = Drive
 
-Drive.SPEED_TYPE = "Create_RotationSpeedController"
 Drive.RETRY_SECONDS = 2
 Drive.PARTS = { "left", "right", "drill" }
 
 Drive.DEFAULTS = {
   inputs = {},          -- control -> cable bus channel (services/miner_controls.lua)
-  controllers = {},     -- left / right / drill -> { name =, invert = }
+  controllers = {},     -- left / right / drill -> motor (services/miner_motors.lua)
   drive = 64,           -- track rpm at full throttle
   turn = 48,            -- track rpm added / taken away at full steering
   maxRpm = 256,
@@ -49,16 +50,6 @@ function Drive.new(opts)
   }, Drive)
 end
 
---- Names of every speed controller the computer can reach.
-function Drive.speedControllers()
-  local out = {}
-  for _, name in ipairs(peripheral.getNames()) do
-    if peripheral.hasType(name, Drive.SPEED_TYPE) then out[#out + 1] = name end
-  end
-  table.sort(out)
-  return out
-end
-
 --- Where the ship is and how it moves (Propulsion: Simulated), or nil.
 function Drive.shipState()
   if type(ship) ~= "table" or type(ship.getState) ~= "function" then return nil end
@@ -70,7 +61,7 @@ end
 --- What still has to be set up, or nil when it can drive.
 function Drive:missingSetup()
   local c = self.cfg.controllers
-  if not (c.left and c.right) then return "tracks" end
+  if not (Motors.canDrive(c.left) and Motors.canDrive(c.right)) then return "tracks" end
   local i = self.cfg.inputs
   if not (i.left and i.right and i.forward) then return "controls" end
   return nil
@@ -80,26 +71,16 @@ end
 -- Speeds
 ---------------------------------------------------------------------------
 
---- Set { left =, right =, drill = } in rpm; only changes are sent. Returns
---- the name of a controller that didn't take it, or nil.
-function Drive:apply(targets)
+--- Set { left =, right =, drill = } in rpm; only changes are sent. fine:
+--- see Motors:set. Returns the name of a part that didn't take it, or nil.
+function Drive:apply(targets, fine)
   local jobs, failed = {}, nil
   for id, rpm in pairs(targets) do
     local part = self.parts[id]
     if part then
-      local max = self.cfg.maxRpm
-      local want = math.floor(math.max(-max, math.min(max, part.invert and -rpm or rpm)) + 0.5)
-      if want ~= part.last then
-        jobs[#jobs + 1] = function()
-          -- (calling a peripheral that's gone returns nil, not an error)
-          local ok, err = peripheral.isPresent(part.name), "not found"
-          if ok then ok, err = pcall(peripheral.call, part.name, "setTargetSpeed", want) end
-          part.last = ok and want or nil
-          if not ok then
-            failed = part.name
-            log.warn("speed controller %s: %s", part.name, tostring(err))
-          end
-        end
+      jobs[#jobs + 1] = function()
+        local ok, name = part:set(rpm, fine and id ~= "drill")
+        if not ok then failed = name end
       end
     end
   end
@@ -110,11 +91,9 @@ end
 --- Everything to 0, whatever was sent before.
 function Drive:stop()
   for id, c in pairs(self.cfg.controllers) do
-    if type(c) == "table" and c.name and not self.parts[id] then
-      self.parts[id] = { name = c.name, invert = c.invert }
-    end
+    if Motors.valid(c) and not self.parts[id] then self.parts[id] = Motors.new(c, self.cfg.maxRpm) end
   end
-  for _, part in pairs(self.parts) do part.last = nil end
+  for _, part in pairs(self.parts) do part:forget() end
   self.drillRpm, self.info, self.note, self.waiting = 0, nil, nil, false
   if self.hold then self.hold:release() end
   return self:apply({ left = 0, right = 0, drill = 0 })
@@ -127,7 +106,7 @@ function Drive:setup()
   local failed = self:stop()
   local missing = self:missingSetup()
   if missing then return end
-  if failed then error("Speed controller " .. failed .. " is missing (T sets them up again)", 0) end
+  if failed then error(failed .. " is missing (T sets the tracks up again)", 0) end
   self.controls = Controls.new(self.cfg.inputs)
   self.hold = Hold.new(self.cfg.hold)
   self.hold:release()
@@ -182,6 +161,24 @@ function Drive:holdStep(throttle, steer, dt)
   return rpm, pace, spinning or info.lined
 end
 
+--- Throttle and steering (-1..1) and tunnel hold's rpm -> speed of each track.
+--- Tracks that are asked for more than they can do go slower, not straighter.
+function Drive:mix(throttle, steer, rpm)
+  local cfg, limit = self.cfg, self.cfg.maxRpm
+  for _, id in ipairs({ "left", "right" }) do
+    local top = self.parts[id]:top()
+    if top then limit = math.min(limit, top)
+    elseif throttle ~= 0 or steer ~= 0 then
+      self.note = ("nothing turns the %s track: is the engine on?"):format(id)
+    end
+  end
+  local go = throttle * math.min(cfg.drive, limit)
+  local turn = steer * math.min(cfg.turn, limit) + rpm
+  local most = math.max(0, limit - math.abs(turn))
+  go = math.max(-most, math.min(most, go))
+  return go + turn, go - turn
+end
+
 function Drive:step()
   local now = os.clock()
   local dt = math.min(1, now - (self.lastStep or now))
@@ -216,12 +213,9 @@ function Drive:step()
   else self.idleSince = self.idleSince or now end
   -- A pause that began while this step was reading sets the speeds itself.
   if self.paused then return end
-  local failed = self:apply({
-    left = throttle * cfg.drive * pace + steer * cfg.turn + rpm,
-    right = throttle * cfg.drive * pace - steer * cfg.turn - rpm,
-    drill = self.drillRpm,
-  })
-  if failed then error("Lost speed controller " .. failed, 0) end
+  local left, right = self:mix(throttle * pace, steer, rpm)
+  local failed = self:apply({ left = left, right = right, drill = self.drillRpm }, self.info ~= nil)
+  if failed then error("Lost " .. failed, 0) end
 end
 
 ---------------------------------------------------------------------------
@@ -282,7 +276,7 @@ function Drive:status()
   local missing = self:missingSetup()
   local function rpm(id)
     local p = self.parts[id]
-    return p and p.last and (p.invert and -p.last or p.last) or 0
+    return p and math.floor(p.rpm + 0.5) or 0
   end
   local left, right, drill = rpm("left"), rpm("right"), rpm("drill")
   local state = missing and "setup" or self.error and "error" or drill ~= 0 and "drilling"
