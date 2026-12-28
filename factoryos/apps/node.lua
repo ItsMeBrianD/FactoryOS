@@ -6,7 +6,8 @@
 -- It reports what it can reach (directly or over wired modem), see
 -- services/building.lua: kinetic gauges (main alerts on them like its own),
 -- the building's Stock Ticker, and what goes in / out through its Packagers
--- (package_received / package_created events).
+-- (package_received / package_created events). A Colony Integrator (Advanced
+-- Peripherals) adds its MineColonies colony (services/colony_reader.lua).
 --
 -- Installed by the installer disk (installer/disk_startup.lua); settings in
 -- /factoryos/config/node.cfg (name = building name, server = pin main's id).
@@ -31,6 +32,7 @@ local nodefiles = require("core.nodefiles")
 local util = require("core.util")
 local Position = require("core.position")
 local Building = require("services.building")
+local ColonyReader = require("services.colony_reader")
 local Reset = require("services.reset")
 local NodeStatus = require("ui.node_status")
 local scale = require("ui.scale")
@@ -75,6 +77,8 @@ local lastReport, reportError = nil, nil
 local modemName, monitor, monitorName
 local applyScale   -- defined with the devices below
 local building = Building.new({ root = ROOT })
+local colony = ColonyReader.new()
+local colonySent, colonySentAt = 0, 0   -- reader revision main has, and when it got it
 local lastGauges, lastGaugesAt = nil, 0
 local report   -- defined below; the position re-reports when it changes
 local position = Position.new({
@@ -159,9 +163,25 @@ local function sendGauges()
   client:request("nodes.gauges", { gauges = gauges })
 end
 
+--- Send colony data when it changed, and every 30 s so main knows it's fresh.
+local COLONY_SECONDS = 30
+local colonyPending = false
+local function sendColony()
+  if not colony.fastAt or colonyPending then return end   -- nothing read yet
+  if client.state ~= "online" or not client:supports("nodes.colony") then return end
+  local revision = colony.revision
+  if revision == colonySent and (not colony.data or os.clock() - colonySentAt < COLONY_SECONDS) then return end
+  colonyPending = true
+  client:request("nodes.colony", { colony = colony.data or false }, function(ok)
+    colonyPending = false
+    if ok then colonySent, colonySentAt = revision, os.clock() end
+  end)
+end
+
 -- Report and look for updates as soon as main is found.
 client.onState = function(state)
   if state == "online" then
+    colonySent = -1   -- main may have restarted: send the colony again
     report()
     sync:check()
   end
@@ -256,6 +276,11 @@ local function drawTerminal()
   line(term, "Gauges    ", #building.gauges == 0 and "none" or tostring(#building.gauges),
     #building.gauges == 0 and colors.lightGray or colors.white)
 
+  if colony.data then
+    line(term, "Colony    ", colony.data.error or ("%s, %d requests"):format(colony.data.name,
+      colony.data.requestTotal or 0), colony.data.error and colors.orange or colors.white)
+  end
+
   local list = peripheralList()
   local _, y = term.getCursorPos()
   term.setCursorPos(1, y + 1)
@@ -309,6 +334,7 @@ app:every(1, function()
 end)
 app:every(REPORT_SECONDS, report)
 app:every(GAUGE_SECONDS, sendGauges)
+app:every(GAUGE_SECONDS, sendColony)
 app:every(60, function() building.flow:save() end)
 
 -- Packager events: (attachmentName, package). In = unpacked here, out = packed here.
@@ -441,6 +467,16 @@ attachDevices()
 -- messages and would otherwise hold up the app loop for 2 s.
 parallel.waitForAny(function() app:run() end, terminalUI, function()
   position:loop(Position.EVERY, function(err) log.warn("locate: %s", tostring(err)) end)
+end, function()
+  -- Colony reads wait for the server too, so they get their own coroutine.
+  while true do
+    local ok, err = pcall(colony.step, colony)
+    if not ok then
+      if tostring(err):find("Terminated", 1, true) then error(err, 0) end
+      log.warn("colony: %s", tostring(err))
+    end
+    sleep(1)
+  end
 end)
 
 if monitor then monitor.clear() end

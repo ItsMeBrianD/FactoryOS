@@ -8,7 +8,8 @@
 -- AP 1.21.1 API (docs.advanced-peripherals.de/0.7/peripherals/environment_detector):
 --   isRaining(), isThunder(), getDayLightLevel() 0-15, getMoonName(),
 --   getBiome(), getDimension(). Each read is protected: a method missing on
---   some version just leaves its field out.
+--   some version just leaves its field out. 0.8 has getMoon() -> phase, name
+--   instead of getMoonName().
 
 local Environment = {}
 Environment.__index = Environment
@@ -32,11 +33,16 @@ function Environment:poll()
   local det = self.env.caps:first("environment_detector")
   if not det then self.error = "no Environment Detector"; return false end
   local thunder, rain = read(det, "isThunder"), read(det, "isRaining")
+  local moon
+  if type(det.getMoon) == "function" then
+    local ok, _, name = pcall(det.getMoon)
+    if ok and type(name) == "string" then moon = name end
+  end
   local biome = read(det, "getBiome")
   self.data = {
     weather = thunder and "thunder" or (rain and "rain") or (rain == false and "clear") or nil,
     daylight = tonumber(read(det, "getDayLightLevel")),
-    moon = read(det, "getMoonName"),
+    moon = read(det, "getMoonName") or moon,
     biome = biome and tostring(biome):gsub("^[%w_]+:", "") or nil,
     dimension = read(det, "getDimension"),
   }

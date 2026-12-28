@@ -22,7 +22,7 @@
 | code | `code.manifest { set? }`, `code.file { path, set? }` (sets `node`, `pocket`) | `services/codeserver.lua` |
 | remotes | `remotes.heartbeat`, `remotes.list` | `services/remotes.lua` |
 | map | `map.list` | `services/map.lua` |
-| peripherals | `caps.list` (mods, attached capabilities, running features), `world.info` (`{ players?, environment? }`) | `apps/main.lua`, `core/peripherals.lua` |
+| peripherals | `caps.list` (mods, attached capabilities, running features), `world.info` (`{ players?, environment? }`), `colony.info` ([MineColonies](MineColonies)) | `apps/main.lua`, `core/peripherals.lua` |
 | monitors | `display.list`, `display.set { name, page?, scale? }`, `display.identify` | `ui/displays.lua` |
 
 Topics pushed to subscribers: `stock`, `notice` (`{ level, text, sound? }`), `health`,

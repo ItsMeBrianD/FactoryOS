@@ -15,6 +15,8 @@ when it is removed. Its pages and menu rows appear and disappear with it.
   items, with trends, like the Stock page.
 - **Smart Glasses:** with an Overlay Module and ender modem, put them in main's disk
   drive. Worn, they show problems and mark buildings in trouble.
+- **Colony Integrator:** inside a MineColonies colony, on main or a building node. The
+  **Colony** page shows requests against your stock, construction and raids.
 - **X** Peripherals on main shows the mod, attached blocks and features. Pick a feature
   to switch it off or on.
 

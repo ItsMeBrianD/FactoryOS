@@ -15,6 +15,8 @@
 --                clears it, a report without posSource (older node) keeps it
 --   nodes.gauges { gauges = { {name,kind,type,speed,stress,capacity,error}, ... } }
 --                gauge readings between reports (only when they change)
+--   nodes.colony { colony = payload|false }  MineColonies data from a Colony
+--                Integrator there (services/colony_reader.lua); false = none
 --   nodes.list   -> { nodes = { summary, ... } }   sorted by name
 --   nodes.detail { id } -> summary + { stock, flow, packagers, gauges,
 --                          peripherals }
@@ -153,6 +155,16 @@ function Nodes:gaugeReport(id, args)
   if not node or type(args) ~= "table" or type(args.gauges) ~= "table" then return false end
   node.lastSeen = self.clock()
   self:setGauges(node, args.gauges)
+  return true
+end
+
+--- Colony data from computer `id` (services/colony.lua reads node.colony).
+function Nodes:colonyReport(id, args)
+  local node = self.nodes[id]
+  if not node or type(args) ~= "table" then return false end
+  node.lastSeen = self.clock()
+  node.colony = type(args.colony) == "table" and args.colony or nil
+  node.colonyAt = self.clock()
   return true
 end
 
@@ -306,6 +318,10 @@ function Nodes.install(server, nodes, opts)
   end)
   server:handle("nodes.gauges", function(args, ctx)
     if not nodes:gaugeReport(ctx.sender, args) then return nil, "report first" end
+    return true
+  end)
+  server:handle("nodes.colony", function(args, ctx)
+    if not nodes:colonyReport(ctx.sender, args) then return nil, "report first" end
     return true
   end)
   server:handle("nodes.list", function()

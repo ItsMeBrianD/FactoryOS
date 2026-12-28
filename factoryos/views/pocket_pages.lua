@@ -39,5 +39,7 @@ local function mainHas(ctx, ...)
 end
 pages.register({ id = "world", label = "World", order = 75, view = require("views.pocket_world"),
   available = function(ctx) return mainHas(ctx, "ap.players", "ap.environment") end })
+pages.register({ id = "colony", label = "Colony", order = 77, view = require("views.pocket_colony"),
+  available = function(ctx) return mainHas(ctx, "mc.colony") end })
 
 return pages

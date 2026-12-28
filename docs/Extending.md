@@ -67,6 +67,10 @@ caps.feature({ id = "toms.gpu", label = "GPU dashboard", needs = { "tm_gpu" },  
   instance may have `tick()` (every second), `event(name, ...)` and `setDevices(env)`.
   `env` has `config`, `stock`, `alerts`, `health`, `nodes`, `notice(level, text)`,
   `onNotice(fn)` and `caps` (`caps:first("tm_gpu")` gives the peripheral).
+- `nodes = true` lets a feature also start when its `needs` are on a building node.
+  `addons/minecolonies.lua` does this. The node has to send the data itself.
+- Slow peripheral calls go in an optional `background()`. It runs every second in its own
+  coroutine, so main doesn't miss network messages while it waits.
 - Show things only while a feature runs: `available = function(ctx) return
   ctx.caps:active("toms.gpu") ~= nil end` on a monitor page or menu entry. Pocket pages
   check `ctx.data.caps.features["toms.gpu"]` (main pushes it on the `caps` topic).

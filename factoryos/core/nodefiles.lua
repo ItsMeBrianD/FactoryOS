@@ -18,6 +18,7 @@ local nodefiles = {}
 nodefiles.APPS = { node = "apps/node.lua", gps = "apps/gps_host.lua" }
 
 nodefiles.FILES = {
+  "adapters/colony_integrator.lua",
   "adapters/kinetic.lua",
   "adapters/stock_ticker.lua",
   "apps/gps_host.lua",
@@ -36,6 +37,7 @@ nodefiles.FILES = {
   "core/updater.lua",
   "core/util.lua",
   "services/building.lua",
+  "services/colony_reader.lua",
   "services/flow.lua",
   "services/reset.lua",
   "services/stock.lua",
