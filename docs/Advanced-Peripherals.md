@@ -48,6 +48,8 @@ or GPS. On the glasses' own screen, open **Block finder**:
   their id.
 - Tap the colored square (or Left/Right) to change a block's color. **Glow strength** goes
   from 5% to 60%.
+- **Labels** sets how many of the closest finds show their distance: off, 1, 3, 5, 10 or
+  all.
 - Finds you passed stay marked until you change dimension, and disappear once dug out.
 
 - Needs Advanced Peripherals **0.8.2a or newer** (older versions draw differently).

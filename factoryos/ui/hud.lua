@@ -291,7 +291,6 @@ function hud.markers(buildings, cfg, eye)
   return items
 end
 
-local LABELLED = 5   -- the closest finds, and the closest of each kind, get their distance
 local MAX_FINDS = 24 -- drawn at once, closest first
 
 --- The finds to draw: each kind gets a fair share, so a lot of coal nearby
@@ -317,7 +316,8 @@ end
 
 --- Glowing blocks where the finds are. finder: see hud.items().
 function hud.finds(finder, cfg, eye)
-  local items, named = {}, {}
+  local items = {}
+  local labels = tonumber(cfg.finder.labels) or 3
   for i, f in ipairs(pick(finder.finds)) do
     local key = ("%d,%d,%d"):format(f.x, f.y, f.z)
     local x, y, z = f.x + 0.5, f.y + 0.5, f.z + 0.5
@@ -326,8 +326,7 @@ function hud.finds(finder, cfg, eye)
       x = x, y = y, z = z, sizeX = 1.02, sizeY = 1.02, sizeZ = 1.02,
       color = BlockFinder.colour(cfg.finder, f.target).rgb, opacity = cfg.finder.opacity,
       depthTest = false, depthMask = false, culling = true } }
-    if i <= LABELLED or not named[f.target.key] then
-      named[f.target.key] = true
+    if i <= labels then
       local text = ("%dm"):format(math.floor(f.distance + 0.5))
       if finder.several then text = f.target.label .. " " .. text end
       items[#items + 1] = sign("far" .. key, text, C.text,

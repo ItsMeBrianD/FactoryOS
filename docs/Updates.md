@@ -28,10 +28,13 @@ Main checks GitHub for a new commit (`services/github.lua`, `core/ghupdate.lua`)
   `X-RateLimit-Reset` (or `Retry-After`, or a doubling backoff up to 6 h).
 - **Download:** the file list of the new commit, then each file from
   `raw.githubusercontent.com/<owner>/<repo>/<sha>/...`. Files that match the installed ones
-  are skipped. The rest are staged in `.update/stage/`. A missing or wrong-sized file, or too
+  are skipped. The rest are staged in `.update/stage/`. A request that gets no answer (or a
+  5xx) is tried 3 times. A missing or wrong-sized file, or too
   little disk space, aborts with nothing changed. Skipped: `config/`, `data/`, `logs/`,
   `VERSION`, `ROLE`, `SYNCED`, `REMOTE`, `COMMIT`, dotfiles and top-level files other than
   `startup.lua`.
+- **If updates keep failing:** choose Exit to shell in Y System, then run the install command
+  above. It replaces the code and keeps `config/`, `data/` and `logs/`.
 - **Apply:** once no action is sending and no editor is open (at most 5 minutes), the old
   files move to `.update/backup/`, the new ones move in, and `COMMIT` and `VERSION` are
   written. Main restarts through the usual [auto-restart](#auto-restart-on-update) and

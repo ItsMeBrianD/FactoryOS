@@ -44,6 +44,7 @@ nix shell nixpkgs#lua5_1 -c sh -c 'for t in test/*_test.lua; do echo "== $t"; lu
 | `reset_test.lua` | Reset wipe/restart, node reset token, no reset control on the monitor |
 | `github_test.lua` | GitHub updates with mocked http: up to date, apply, partial / damaged downloads, rate limits, dev checkout, notify only, rollback, config/data untouched |
 
+| `github_fetch_test.lua` | In this repo: run `lua test/github_fetch_test.lua` from `computer/1`. GitHub downloads on the real app loop: finish while peripheral calls swallow events, retries, errors end the check |
 | `peripherals_test.lua` | In this repo: run `lua test/peripherals_test.lua` from `computer/1`. Optional peripherals: snake_case / camelCase types, attach / detach, mod detection + override, chat alerts and commands, players, environment, ME / RS storage, World / Storage pages and pocket World page, Peripherals menu |
 | `miner_test.lua` | In this repo: run `lua test/miner_test.lua` from `computer/1` (about 12 s). Miner: tunnel hold against a simulated tracked miner, driving, lost parts, setup screens, sensors, main's side, map, Miners page, glasses lines, installer, the whole app (`DUMP=1` prints screens) |
 | `glasses_test.lua` | In this repo: run `lua test/glasses_test.lua` from `computer/1`. Smart glasses: corner display, markers, block finder, overlay updates, remote file set, the whole app against mock glasses (fields of Advanced Peripherals 0.8.2a) |

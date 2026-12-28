@@ -281,10 +281,11 @@ local updater = Updater.new({
 -- /startup.lua rolls an update back if main then fails to start.
 ---------------------------------------------------------------------------
 
+local githubFetch, githubLoop = Github.ccFetch(app)
 local github = Github.new({
   root = ROOT,
   config = config,
-  fetch = Github.ccFetch(app),
+  fetch = githubFetch,
   isBusy = function() return editing or actions:busy() end,
   onApplied = function()
     if updater:check() then app:after(Updater.NOTICE_SECONDS, os.reboot) end
@@ -768,7 +769,7 @@ attachDevices()
 stock:refresh()
 parallel.waitForAny(function() app:run() end, terminalUI, function()
   while true do caps:background(); sleep(1) end
-end)
+end, githubLoop)
 
 displays:clear()
 term.setTextColor(colors.white)
