@@ -24,6 +24,7 @@ Settings.ROWS = {
   { key = "beams", label = "  Light beams" },
   { key = "markerSize", label = "  Marker size", values = SIZES },
   { key = "dimension", label = "  Factory is in" },
+  { key = "debris", label = "Find ancient debris" },
 }
 
 --- opts.cfg, opts.save(), opts.dimension() -> the wearer's dimension or nil

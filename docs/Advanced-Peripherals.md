@@ -34,11 +34,18 @@ building in trouble, seen through walls, with its distance.
 
 A building needs a position on the map to get a marker.
 
+**Finding ancient debris:** add a **Geo Scanner** to the glasses. In the Nether, debris
+within 16 blocks glows through walls, the closest five with their distance. Debris you
+passed stays marked until you leave the Nether, and disappears once dug out. It works
+without main or GPS. Switch it off with **Find ancient debris**.
+
 - Needs Advanced Peripherals **0.8.2a or newer** (older versions draw differently).
 - Machine problems are marked after 6 s (`markerDelay`), offline buildings at once.
   Warnings (high stress) show in the corner, and get a marker only with **Warnings too**.
 - Markers show only in the factory's dimension. If that isn't the overworld, stand in the
   factory and tap **Factory is in**.
+- Debris: the glasses scan again after you walk 6 blocks, or every 3 s next to debris. If
+  the server allows a smaller range, or charges fuel for 16, they use the free 8 blocks.
 - They only read from main. Code, pairing and updates work as for a pocket remote, and
   they are listed under **P** Remotes.
 

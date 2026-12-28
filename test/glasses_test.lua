@@ -203,6 +203,114 @@ test("markers: warnings, unknown positions, other dimensions, hidden overlay", f
 end)
 
 ---------------------------------------------------------------------------
+-- Ancient debris
+---------------------------------------------------------------------------
+
+local OreFinder = require("services.ore_finder")
+
+-- A Nether with debris at `blocks` ("x,y,z" -> true), scanned like the mod
+-- does: a cube around the eyes' block, offsets from the eyes to block centres.
+local function newScanner(blocks, where)
+  local s = { scans = 0, limit = 16 }
+  s.scanBlocks = function(r)
+    s.scans = s.scans + 1
+    if r > s.limit then return nil, "Radius is exceed max value" end
+    local e = where()
+    local out = { { name = "minecraft:netherrack", x = 0.1, y = -1, z = 0.2 } }
+    for key in pairs(blocks) do
+      local x, y, z = key:match("(%-?%d+),(%-?%d+),(%-?%d+)")
+      x, y, z = tonumber(x), tonumber(y), tonumber(z)
+      if math.max(math.abs(x - math.floor(e.x)), math.abs(y - math.floor(e.y)), math.abs(z - math.floor(e.z))) <= r then
+        out[#out + 1] = { name = "minecraft:ancient_debris", x = x + 0.5 - e.x, y = y + 0.5 - e.y, z = z + 0.5 - e.z }
+      end
+    end
+    if s.after then s.after() end
+    return out
+  end
+  return s
+end
+
+local function keysOf(finder)
+  local out = {}
+  for k in pairs(finder.found) do out[#out + 1] = k end
+  table.sort(out)
+  return table.concat(out, " ")
+end
+
+test("debris: exact blocks, also at negative positions and while walking", function()
+  local eye = { x = -10.3, y = 16.62, z = -7.99 }
+  local blocks = { ["-15,14,-8"] = true, ["-1,20,3"] = true, ["40,14,0"] = true }
+  local s = newScanner(blocks, function() return eye end)
+  local f = OreFinder.new()
+  f:scan(s, function() return eye end, 0)
+  eq(keysOf(f), "-1,20,3 -15,14,-8")
+  s.after = function() eye = { x = eye.x + 0.5, y = eye.y, z = eye.z - 0.5 } end   -- sprinting
+  f:scan(s, function() return eye end, 5)
+  eq(keysOf(f), "-1,20,3 -15,14,-8")
+  local n = f:nearest(eye, 1)
+  eq(#n, 1)
+  eq(n[1].x, -15)
+end)
+
+test("debris: dug out disappears, out of range is remembered", function()
+  local eye = { x = 0.5, y = 16, z = 0.5 }
+  local function where() return eye end
+  local blocks = { ["3,15,0"] = true, ["-14,15,0"] = true }
+  local s, f = newScanner(blocks, where), OreFinder.new()
+  f:scan(s, where, 0)
+  blocks["3,15,0"] = nil
+  eye = { x = 8.5, y = 16, z = 0.5 }
+  f:scan(s, where, 5)
+  eq(keysOf(f), "-14,15,0")
+end)
+
+test("debris: scans only when that can tell something new", function()
+  local eye = { x = 0.5, y = 16, z = 0.5 }
+  local function where() return eye end
+  local blocks = {}
+  local s, f = newScanner(blocks, where), OreFinder.new()
+  eq(f:due(eye, 0), true, "first")
+  f:scan(s, where, 0)
+  eq(f:due(eye, 100), false, "standing still")
+  eq(f:due({ x = 9, y = 16, z = 0 }, 1), false, "too soon")
+  eq(f:due({ x = 9, y = 16, z = 0 }, 4), true, "moved")
+  blocks["2,16,0"] = true
+  f:scan(s, where, 10)
+  eq(f:due(eye, 14), true, "next to debris")
+end)
+
+test("debris: falls back to the free range, a cooldown is no error", function()
+  local eye = { x = 0.5, y = 16, z = 0.5 }
+  local function where() return eye end
+  local s, f = newScanner({ ["5,16,0"] = true }, where), OreFinder.new()
+  s.limit = 8
+  eq(f:scan(s, where, 0), false)
+  assert(f.error)
+  eq(f:due(eye, 4), true)
+  eq(f:scan(s, where, 4), true)
+  eq(keysOf(f), "5,16,0")
+  eq(f.error, nil)
+  f:scan({ scanBlocks = function() return nil, "scanBlocks is on cooldown" end }, where, 8)
+  eq(f.error, nil)
+  eq(f.radius, 8)
+end)
+
+test("debris: drawn on the block, with a line in the corner, without main too", function()
+  local eye = { x = 0.5, y = 16, z = 0.5 }
+  local view = { eye = eye, dimension = "minecraft:the_nether",
+    finder = { ores = { { x = 3, y = 15, z = -4, distance = 5.4 } } } }
+  local items = {}
+  for _, i in ipairs(hud.items({ online = false }, settings(), view, {})) do items[i.key] = i.props end
+  local box = items["ore3,15,-4"]
+  eq(box.x, 3.5) eq(box.y, 15.5) eq(box.z, -3.5) eq(box.depthTest, false)
+  eq(items["far3,15,-4"].content, "5m")
+  eq(items.line1.content, "Ancient debris: 1, nearest 5m")
+  eq(items.line2.content, "No link to main")
+  view.finder = { ores = {} }
+  eq(hud.items({ online = false }, settings(), view, {})[2].props.content, "No ancient debris nearby")
+end)
+
+---------------------------------------------------------------------------
 -- Overlay
 ---------------------------------------------------------------------------
 
@@ -263,7 +371,7 @@ test("remotes get the glasses app and everything it needs", function()
     have[p] = true
   end
   for _, p in ipairs({ "apps/glasses.lua", "apps/pocket.lua", "adapters/glasses.lua", "ui/hud.lua",
-      "ui/overlay.lua", "ui/glasses_settings.lua" }) do assert(have[p], p) end
+      "ui/overlay.lua", "ui/glasses_settings.lua", "services/ore_finder.lua" }) do assert(have[p], p) end
 end)
 
 test("startup picks the app for the computer it runs on", function()
@@ -288,14 +396,20 @@ end)
 test("app: connects, draws, hides on the hotkey, survives taking the glasses off", function()
   local m = newModule()
   local worn, saved, printed = true, {}, {}
+  local dimension = "minecraft:overworld"
+  local scanner = newScanner({ ["4,60,0"] = true }, function()
+    return { x = m.eye[1], y = m.eye[2], z = m.eye[3] } end)
   local fsMock = ioFs()
   fsMock.combine = function(a, b) return ((a .. "/" .. b):gsub("//+", "/")) end
   fs = fsMock
   shell = { getRunningProgram = function() return "factoryos/apps/glasses.lua" end }
   smartglasses = { isEquipped = function() return worn end,
-    getOwner = function() return { dimension = "minecraft:overworld" } end }
+    getOwner = function() return { dimension = dimension } end }
   local modules = { ["advancedperipherals:overlay"] = m }
   peripheral = {
+    getNames = function() return { "back", "left" } end,
+    hasType = function(n, t) return n == "left" and t == "geo_scanner" end,
+    wrap = function(n) return n == "left" and scanner or nil end,
     call = function(side, fn, id)
       assert(side == "back")
       if fn == "getModule" then return modules[id] end
@@ -421,6 +535,17 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
   worn = true
   run(2)
   assert(m.texts(false).Smelter, "back after putting them on again")
+
+  -- Off to the Nether: debris instead of building markers.
+  eq(scanner.scans, 0, "no scans in the overworld")
+  dimension = "minecraft:the_nether"
+  run(5)
+  assert(m.texts(true)["Ancient debris: 1, nearest 6m"], "debris line")
+  assert(m.texts(false)["6m"] and not m.texts(false).Smelter, "debris marked, buildings not")
+  assert(scanner.scans <= 3, "scans gently: " .. scanner.scans)
+  dimension = "minecraft:overworld"
+  run(5)
+  assert(m.texts(false).Smelter and not m.texts(false)["6m"], "back home")
 
   client.state = "searching"
   run(35)

@@ -1,7 +1,8 @@
 -- apps/glasses.lua
 -- FactoryOS on Advanced Peripherals smart glasses (Overlay Module + ender
 -- modem): markers over buildings in trouble and a corner display with
--- problems, low stock and orders. Read-only: it never changes the factory.
+-- problems, low stock and orders. With a Geo Scanner they also show ancient
+-- debris in the Nether (services/ore_finder.lua). Read-only: it never changes the factory.
 --
 -- Installed, paired and updated like a pocket remote (core/pocketfiles.lua:
 -- same file set; /startup.lua picks this app on glasses).
@@ -23,6 +24,7 @@ local Overlay = require("ui.overlay")
 local Screen = require("ui.screen")
 local hud = require("ui.hud")
 local Settings = require("ui.glasses_settings")
+local OreFinder = require("services.ore_finder")
 local theme = require("ui.theme")
 local util = require("core.util")
 
@@ -46,6 +48,7 @@ end
 
 local DRAW_SECONDS = 0.25
 local POLL_SECONDS = 5
+local MAX_ORES = 24            -- debris drawn at once, closest first
 local KEEP_SECONDS = 30        -- keep showing the last data this long without main
 
 local defaults = util.copy(hud.DEFAULTS)
@@ -61,6 +64,8 @@ local view = {}                -- { worn, dimension } from watchWearer()
 local since = {}               -- building id -> os.clock() its trouble began
 local canvas, overlayModule, drawError
 local lastOnline
+local finder = OreFinder.new()
+local finding = false          -- looking for debris right now
 local message                  -- update notice on the bottom line
 
 local settings = Settings.new({
@@ -135,8 +140,11 @@ local function drawOverlay()
   local buildings = hud.settled(hud.troubled(data), since, now, tonumber(cfg.markerDelay) or 6)
   if not canvas or not view.worn then return end
   local w, h = glasses.screen(overlayModule)
+  local eye = glasses.eye(overlayModule)
   local ok, err = pcall(canvas.draw, canvas, hud.items(data, cfg, {
-    eye = glasses.eye(overlayModule), dimension = view.dimension, w = w, h = h }, buildings))
+    eye = eye, dimension = view.dimension, w = w, h = h,
+    finder = finding and eye and { ores = finder:nearest(eye, MAX_ORES), error = finder.error } or nil,
+  }, buildings))
   err = not ok and tostring(err) or nil
   if err ~= drawError then
     if err then log.error("overlay: %s", err) end
@@ -155,6 +163,28 @@ local function watchWearer()
       os.queueEvent("glasses_wearer")
     end
     sleep(1)
+  end
+end
+
+-- Looks for ancient debris; its own coroutine too, because scans wait.
+local function findDebris()
+  while true do
+    local scanner = cfg.debris and overlayModule and view.worn
+      and view.dimension == OreFinder.DIMENSION and glasses.scanner() or nil
+    if not scanner then
+      if finding then finder:clear() end
+      finding = false
+    else
+      finding = true
+      local eye = glasses.eye(overlayModule)
+      -- Hidden with the hotkey: no scans, but keep what was found.
+      if eye and cfg.show and finder:due(eye, os.clock()) then
+        local module, had = overlayModule, finder.error
+        finder:scan(scanner, function() return glasses.eye(module) end, os.clock())
+        if finder.error and finder.error ~= had then log.warn("geo scanner: %s", finder.error) end
+      end
+    end
+    sleep(0.5)
   end
 end
 
@@ -232,7 +262,7 @@ end)
 
 log.info("glasses starting (#%d)", os.getComputerID())
 attach()
-parallel.waitForAny(function() app:run() end, watchWearer)
+parallel.waitForAny(function() app:run() end, watchWearer, findDebris)
 
 if canvas then canvas:reset() end
 term.setBackgroundColor(colors.black)
