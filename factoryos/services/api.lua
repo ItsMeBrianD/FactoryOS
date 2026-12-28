@@ -90,7 +90,7 @@ function api.install(server, deps)
       end)
     end
 
-    -- One-off orders (pocket "Order" screen), tracked like actions.
+    -- One-off orders (the pocket's order form), tracked like actions.
     if has("order") then
       server:handle("orders.place", function(args)
         if type(args.item) ~= "string" then return nil, "missing item" end

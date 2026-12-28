@@ -28,14 +28,13 @@ Taps outside the menu:
 | # | Page | What it shows |
 |---|---|---|
 | 1 | Stock | Searchable, sortable stock. Tap an item, then tap again (or Enter / `o`) to order it. |
-| 2 | Order | Same list, but one tap opens the order form |
-| 3 | Actions | Main's actions. Tap twice (or Enter) to run. `confirm` actions need a second press. Each row shows its live state. |
-| 4 | Runs | Every queued / sending / done / failed send with progress |
-| 5 | Buildings | Nodes with link and in/out per minute. Open one for items, stock and machines. The Map row opens the map. |
-| 6 | Map | Factory map, with `@` marking this pocket when GPS finds it. Tap a marker for its coordinates. Tap a building again to open it. |
-| 7 | Health | Main's gauges worst first, logistics blocks, GPS status and hosts |
-| 8 | Alerts | Firing alerts first (count vs threshold, how long low), then items that are fine |
-| 9 | Net | Link, both computers' versions and speakers (with mute buttons), main's devices and low-stock count |
+| 2 | Actions | Main's actions. Tap twice (or Enter) to run. `confirm` actions need a second press. Each row shows its live state. |
+| 3 | Runs | Every queued / sending / done / failed send with progress |
+| 4 | Buildings | Nodes with link and in/out per minute. Open one for items, stock and machines. The Map row opens the map. |
+| 5 | Map | Factory map, with `@` marking this pocket when GPS finds it. Tap a marker for its coordinates. Tap a building again to open it. |
+| 6 | Health | Main's gauges worst first, logistics blocks, GPS status and hosts |
+| 7 | Alerts | Firing alerts first (count vs threshold, how long low), then items that are fine |
+| 8 | Net | Link, both computers' versions and speakers (with mute buttons), main's devices and low-stock count |
 | - | World | Only while main has an Advanced Peripherals Player or Environment Detector: weather, daylight, moon, players online (* = near the factory) |
 
 **Order form** (`views/pocket_order.lua`):
