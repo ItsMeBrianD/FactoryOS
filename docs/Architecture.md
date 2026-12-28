@@ -7,6 +7,7 @@ factoryos/
   apps/
     main.lua                main computer: services, monitors, network, terminal menu
     pocket.lua              pocket remote
+    glasses.lua             smart glasses overlay (same file set as the pocket)
     pocket_update.lua       pocket recovery: re-fetch code from main
     node.lua                building node
     gps_host.lua            GPS host
@@ -28,7 +29,7 @@ factoryos/
     ghupdate.lua            GitHub update files: which repo paths install, stage, swap, roll back
     util.lua                helpers
   adapters/                 thin wrappers over mod peripherals (METHODS tables)
-    stock_ticker.lua  requester.lua  kinetic.lua  speaker.lua  clipboard.lua
+    stock_ticker.lua  requester.lua  kinetic.lua  speaker.lua  clipboard.lua  glasses.lua
   services/                 state + logic, no drawing
     stock.lua               snapshots + trends
     history.lua             tiered stock history on disk
@@ -60,6 +61,9 @@ factoryos/
     action_editor.lua  alert_editor.lua  health_editor.lua  gps_editor.lua
     picker.lua  number_field.lua  recipe_grid.lua          editor widgets
     pocket_shell.lua  pocket_menu.lua  pocket_pages.lua    pocket frame, menu, page registry
+    hud.lua                 smart glasses: corner display + markers (what to show)
+    overlay.lua             smart glasses: sends only changes to the Overlay Module
+    glasses_settings.lua    smart glasses: settings on their own screen
   views/
     pages.lua               registers the monitor pages
     stock_view  actions_view  health_view  buildings_view  map_view  chart_view  system_view

@@ -391,8 +391,8 @@ function auth.showNotPaired(what, reason)
     :format(what or "computer", reason == "broken" and " (auth.cfg is damaged)" or ""))
   print()
   if colour then term.setTextColor(colors.lightGray) end
-  if pocket then
-    print("Put this pocket into the disk drive next to the main computer to pair it.")
+  if pocket or smartglasses then
+    print("Put this " .. (pocket and "pocket" or "pair of glasses") .. " into the disk drive next to the main computer to pair it.")
   else
     print("On the main computer, make an installer disk (put a blank floppy in its disk drive), then boot this computer with it and press R.")
   end
