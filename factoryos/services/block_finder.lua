@@ -12,7 +12,8 @@
 --     and one of: tag = "c:ores/tin", id = "minecraft:spawner", text = "tin"
 --     (any block with that in its name) }
 --
--- cfg is glasses.cfg `finder` (BlockFinder.defaults()): targets[key] = on/off,
+-- cfg is glasses.cfg `finder` (BlockFinder.defaults()): labels = how many of
+-- the closest finds get a name / distance, targets[key] = on/off,
 -- colours[key] = chosen colour, added = targets that aren't in PRESETS.
 
 local util = require("core.util")
@@ -58,7 +59,7 @@ BlockFinder.PRESETS = {
 }
 
 function BlockFinder.defaults()
-  return { on = true, opacity = 0.2, targets = { debris = true }, colours = {}, added = {} }
+  return { on = true, opacity = 0.2, labels = 3, targets = { debris = true }, colours = {}, added = {} }
 end
 
 ---------------------------------------------------------------------------
