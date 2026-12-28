@@ -50,7 +50,10 @@ or GPS. On the glasses' own screen, open **Block finder**:
   from 5% to 60%.
 - **Labels** sets how many of the closest finds show their distance: off, 1, 3, 5, 10 or
   all.
-- Finds you passed stay marked until you change dimension, and disappear once dug out.
+- **Distance** sets how far finds show, from 8 to 128 blocks or no limit (32 at first).
+  Finds you leave more than 8 blocks past it are forgotten.
+- Finds you passed stay marked within that distance until you change dimension, and
+  disappear once dug out.
 
 - Needs Advanced Peripherals **0.8.2a or newer** (older versions draw differently).
 - Machine problems are marked after 6 s (`markerDelay`), offline buildings at once.
