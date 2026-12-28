@@ -1,8 +1,8 @@
 -- apps/glasses.lua
 -- FactoryOS on Advanced Peripherals smart glasses (Overlay Module + ender
 -- modem): markers over buildings in trouble and a corner display with
--- problems, low stock and orders. With a Geo Scanner they also show ancient
--- debris in the Nether (services/ore_finder.lua). Read-only: it never changes the factory.
+-- problems, low stock and orders. With a Geo Scanner they also show ores
+-- and other blocks (services/block_finder.lua). Read-only: it never changes the factory.
 --
 -- Installed, paired and updated like a pocket remote (core/pocketfiles.lua:
 -- same file set; /startup.lua picks this app on glasses).
@@ -24,7 +24,8 @@ local Overlay = require("ui.overlay")
 local Screen = require("ui.screen")
 local hud = require("ui.hud")
 local Settings = require("ui.glasses_settings")
-local OreFinder = require("services.ore_finder")
+local BlockFinder = require("services.block_finder")
+local FinderPage = require("ui.glasses_finder")
 local theme = require("ui.theme")
 local util = require("core.util")
 
@@ -48,7 +49,6 @@ end
 
 local DRAW_SECONDS = 0.25
 local POLL_SECONDS = 5
-local MAX_ORES = 24            -- debris drawn at once, closest first
 local KEEP_SECONDS = 30        -- keep showing the last data this long without main
 
 local defaults = util.copy(hud.DEFAULTS)
@@ -56,6 +56,10 @@ defaults.server = false        -- main computer id, or false = discover
 defaults.modem = false         -- peripheral name, or false = auto
 local cfg = config.load("glasses", defaults)
 local function save() config.save("glasses", cfg) end
+if cfg.debris ~= nil then      -- the finder's only setting before it had a page
+  cfg.finder.on, cfg.debris = cfg.debris, nil
+  save()
+end
 
 local app = App.new()
 local screen = Screen.new(term.current(), { theme = theme })
@@ -64,13 +68,23 @@ local view = {}                -- { worn, dimension } from watchWearer()
 local since = {}               -- building id -> os.clock() its trouble began
 local canvas, overlayModule, drawError
 local lastOnline
-local finder = OreFinder.new()
-local finding = false          -- looking for debris right now
+local finder = BlockFinder.new()
+local finding = false          -- looking for blocks right now
+local page = "settings"        -- or "finder"
 local message                  -- update notice on the bottom line
 
+local finderPage
 local settings = Settings.new({
   cfg = cfg, save = save,
   dimension = function() return view.dimension end,
+  open = function(name)
+    page = name
+    finderPage:open()
+  end,
+})
+finderPage = FinderPage.new({
+  cfg = cfg.finder, finder = finder, save = save,
+  back = function() page = "settings" end,
 })
 
 ---------------------------------------------------------------------------
@@ -143,7 +157,8 @@ local function drawOverlay()
   local eye = glasses.eye(overlayModule)
   local ok, err = pcall(canvas.draw, canvas, hud.items(data, cfg, {
     eye = eye, dimension = view.dimension, w = w, h = h,
-    finder = finding and eye and { ores = finder:nearest(eye, MAX_ORES), error = finder.error } or nil,
+    finder = finding and eye and { finds = finder:nearest(eye), error = finder.error,
+      several = #finder.active > 1 } or nil,
   }, buildings))
   err = not ok and tostring(err) or nil
   if err ~= drawError then
@@ -166,23 +181,29 @@ local function watchWearer()
   end
 end
 
--- Looks for ancient debris; its own coroutine too, because scans wait.
-local function findDebris()
+-- Looks for the finder's blocks; its own coroutine too, because scans wait.
+-- With the finder page open it also scans once to know what's around for the
+-- search, even when nothing is switched on.
+local function findBlocks()
+  local dimension
   while true do
-    local scanner = cfg.debris and overlayModule and view.worn
-      and view.dimension == OreFinder.DIMENSION and glasses.scanner() or nil
-    if not scanner then
-      if finding then finder:clear() end
-      finding = false
-    else
-      finding = true
-      local eye = glasses.eye(overlayModule)
-      -- Hidden with the hotkey: no scans, but keep what was found.
-      if eye and cfg.show and finder:due(eye, os.clock()) then
-        local module, had = overlayModule, finder.error
-        finder:scan(scanner, function() return glasses.eye(module) end, os.clock())
-        if finder.error and finder.error ~= had then log.warn("geo scanner: %s", finder.error) end
-      end
+    local scanner = overlayModule and glasses.scanner()
+    local targets = scanner and view.worn and BlockFinder.active(cfg.finder, view.dimension) or {}
+    if view.dimension ~= dimension or #targets == 0 then
+      if next(finder.found) then finder:clear() end
+      dimension = view.dimension
+    end
+    finder:look(targets)
+    finding = #targets > 0
+    local eye = scanner and glasses.eye(overlayModule)
+    -- Hidden with the hotkey: no scans, but keep what was found.
+    if eye and ((finding and cfg.show) or page == "finder") and finder:due(eye, os.clock()) then
+      local module, had = overlayModule, finder.error
+      finder:scan(scanner, function() return glasses.eye(module) end, os.clock())
+      -- Went through a portal meanwhile: those finds are somewhere else.
+      if view.worn and glasses.wearer().dimension ~= dimension then finder:clear() end
+      if page == "finder" then app:invalidate() end   -- more to search
+      if finder.error and finder.error ~= had then log.warn("geo scanner: %s", finder.error) end
     end
     sleep(0.5)
   end
@@ -205,33 +226,53 @@ end
 app:setRenderer(function()
   screen:frame(function(s)
     s:header("FactoryOS", "glasses")
-    settings:draw(s)
     local text, colour = statusLine()
+    if page == "finder" then
+      finderPage:draw(s)
+      if not message then
+        if glasses.scanner() then text, colour = finderPage:hint(), theme.muted
+        else text, colour = "Add a Geo Scanner to the glasses", theme.down end
+      end
+    else
+      settings:draw(s)
+    end
     s:text(2, s.h, util.truncate(text, s.w - 2), colour)
   end)
 end)
 
-local function change(index)
-  settings:change(index)
+local function refresh()
   drawOverlay()
   app:invalidate()
 end
 
 app:on("mouse_click", function(_, x, y)
-  local row = screen:hitTest(x, y)
-  if row then change(row) end
+  local id = screen:hitTest(x, y)
+  if not id then return end
+  if page == "finder" then finderPage:touch(id) else settings:change(id) end
+  refresh()
 end)
-app:on("mouse_scroll", function(by) settings:move(by) app:invalidate() end)
-app:on("key", function(code)
-  if code == keys.up then settings:move(-1)
-  elseif code == keys.down then settings:move(1)
-  elseif code == keys.enter or code == keys.space then change(settings.selected) end
+app:on("mouse_scroll", function(by)
+  (page == "finder" and finderPage or settings):move(by)
   app:invalidate()
+end)
+app:on("char", function(ch)
+  if page == "finder" then finderPage:char(ch) app:invalidate() end
+end)
+app:on("key", function(code, held)
+  if page == "finder" then finderPage:key(code, held)
+  elseif code == keys.up then settings:move(-1)
+  elseif code == keys.down then settings:move(1)
+  elseif code == keys.enter then settings:change(settings.selected) end
+  refresh()
 end)
 app:on("term_resize", function() screen:resize() app:invalidate() end)
 
 -- Hotkey Module: show / hide everything.
-app:on("glasses_key_pressed", function() change(1) end)
+app:on("glasses_key_pressed", function()
+  cfg.show = not cfg.show
+  save()
+  refresh()
+end)
 
 app:on("rednet_message", function(sender, msg, proto) client:onMessage(sender, msg, proto) end)
 app:on("glasses_wearer", function() app:invalidate() end)
@@ -262,7 +303,7 @@ end)
 
 log.info("glasses starting (#%d)", os.getComputerID())
 attach()
-parallel.waitForAny(function() app:run() end, watchWearer, findDebris)
+parallel.waitForAny(function() app:run() end, watchWearer, findBlocks)
 
 if canvas then canvas:reset() end
 term.setBackgroundColor(colors.black)

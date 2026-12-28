@@ -1,7 +1,7 @@
 -- ui/hud.lua
 -- What the smart glasses show (apps/glasses.lua): the corner display and the
--- markers over buildings in trouble, plus ancient debris found with a Geo
--- Scanner (services/ore_finder.lua). Turns main's answers into overlay items
+-- markers over buildings in trouble, plus blocks found with a Geo Scanner
+-- (services/block_finder.lua). Turns main's answers into overlay items
 -- (ui/overlay.lua); does no networking and no drawing itself.
 --
 -- data: { map = map.list, health = health.list, alerts = alerts.list,
@@ -9,6 +9,7 @@
 -- cfg:  config/glasses.cfg, defaults in hud.DEFAULTS
 
 local util = require("core.util")
+local BlockFinder = require("services.block_finder")
 
 local atan2 = math.atan2 or math.atan   -- newer Lua: atan takes both
 
@@ -22,7 +23,7 @@ hud.DEFAULTS = {
   markerSize = 1,
   markerDelay = 6,            -- seconds a machine problem lasts before it's marked
   dimension = "minecraft:overworld",   -- where the factory is
-  debris = true,              -- mark ancient debris in the Nether (needs a Geo Scanner)
+  finder = BlockFinder.defaults(),   -- needs a Geo Scanner in the glasses
   corner = "top-left",        -- see hud.CORNERS
   textSize = 1,
   background = true,
@@ -36,7 +37,7 @@ hud.DEFAULTS = {
 hud.CORNERS = { "top-left", "top-right", "bottom-left", "bottom-right", "off" }
 
 hud.COLOURS = {
-  debris = 0xff8844, text = 0xffffff, muted = 0xaaaaaa, ok = 0x55ff55, warn = 0xffaa00, bad = 0xff5555,
+  text = 0xffffff, muted = 0xaaaaaa, ok = 0x55ff55, warn = 0xffaa00, bad = 0xff5555,
 }
 local C = hud.COLOURS
 
@@ -252,46 +253,88 @@ function hud.markers(buildings, cfg, eye)
   return items
 end
 
-local LABELLED = 5   -- only the closest debris gets its distance written on it
+local LABELLED = 5   -- the closest finds, and the closest of each kind, get their distance
+local MAX_FINDS = 24 -- drawn at once, closest first
 
---- Glowing blocks where the debris is. ores: OreFinder:nearest().
-function hud.ores(ores, cfg, eye)
-  local items = {}
-  for i, o in ipairs(ores) do
-    local key = ("%d,%d,%d"):format(o.x, o.y, o.z)
-    local x, y, z = o.x + 0.5, o.y + 0.5, o.z + 0.5
-    items[#items + 1] = { key = "ore" .. key, type = "Box", props = {
+--- The finds to draw: each kind gets a fair share, so a lot of coal nearby
+--- doesn't hide the one diamond further off. The rest are the closest.
+local function pick(finds)
+  local kinds, seen, chosen = 0, {}, {}
+  for _, f in ipairs(finds) do
+    if not seen[f.target.key] then seen[f.target.key], kinds = 0, kinds + 1 end
+  end
+  local share, left = math.max(1, math.floor(MAX_FINDS / math.max(1, kinds))), MAX_FINDS
+  for i, f in ipairs(finds) do
+    if left > 0 and seen[f.target.key] < share then
+      seen[f.target.key], chosen[i], left = seen[f.target.key] + 1, true, left - 1
+    end
+  end
+  for i in ipairs(finds) do
+    if left > 0 and not chosen[i] then chosen[i], left = true, left - 1 end
+  end
+  local out = {}
+  for i, f in ipairs(finds) do if chosen[i] then out[#out + 1] = f end end
+  return out
+end
+
+--- Glowing blocks where the finds are. finder: see hud.items().
+function hud.finds(finder, cfg, eye)
+  local items, named = {}, {}
+  for i, f in ipairs(pick(finder.finds)) do
+    local key = ("%d,%d,%d"):format(f.x, f.y, f.z)
+    local x, y, z = f.x + 0.5, f.y + 0.5, f.z + 0.5
+    -- culling: only the sides facing the wearer, or the glow counts double.
+    items[#items + 1] = { key = "find" .. key, type = "Box", props = {
       x = x, y = y, z = z, sizeX = 1.02, sizeY = 1.02, sizeZ = 1.02,
-      color = C.debris, opacity = 0.4, depthTest = false, depthMask = false, culling = false } }
-    if i <= LABELLED then
-      items[#items + 1] = sign("far" .. key, ("%dm"):format(math.floor(o.distance + 0.5)), C.text,
+      color = BlockFinder.colour(cfg.finder, f.target).rgb, opacity = cfg.finder.opacity,
+      depthTest = false, depthMask = false, culling = true } }
+    if i <= LABELLED or not named[f.target.key] then
+      named[f.target.key] = true
+      local text = ("%dm"):format(math.floor(f.distance + 0.5))
+      if finder.several then text = f.target.label .. " " .. text end
+      items[#items + 1] = sign("far" .. key, text, C.text,
         x, y, z, facing(x, y, z, eye, cfg.markerSize), 0.4)
     end
   end
   return items
 end
 
---- The corner display's line about debris. finder: { ores, error }
-function hud.oreLine(finder)
-  local ores = finder.ores
-  if finder.error and #ores == 0 then
-    return { text = util.truncate("Geo Scanner: " .. finder.error, MAX_CHARS), colour = C.warn }
-  elseif #ores == 0 then
-    return { text = "No ancient debris nearby", colour = C.muted }
+--- The corner display's lines about finds, one per kind, closest first.
+function hud.finderLines(finder, cfg)
+  if finder.error and #finder.finds == 0 then
+    return { { text = util.truncate("Geo Scanner: " .. finder.error, MAX_CHARS), colour = C.warn } }
+  elseif #finder.finds == 0 then
+    return { { text = "Finder: nothing nearby", colour = C.muted } }
   end
-  return { text = ("Ancient debris: %d, nearest %dm"):format(#ores, math.floor(ores[1].distance + 0.5)),
-    colour = C.debris }
+  local kinds, byKey = {}, {}
+  for _, f in ipairs(finder.finds) do
+    local k = byKey[f.target.key]
+    if not k then
+      k = { target = f.target, count = 0, distance = f.distance }
+      byKey[f.target.key], kinds[#kinds + 1] = k, k
+    end
+    k.count = k.count + 1
+  end
+  local lines, out = {}, {}
+  for i, k in ipairs(kinds) do
+    lines[i] = { colour = BlockFinder.colour(cfg.finder, k.target).rgb,
+      text = util.truncate(("%s: %d%s, nearest %dm"):format(k.target.label, k.count,
+        k.count >= BlockFinder.MAX_EACH and "+" or "", math.floor(k.distance + 0.5)), MAX_CHARS) }
+  end
+  section(out, lines, math.max(1, tonumber(cfg.maxLines) or 4))
+  return out
 end
 
 --- Everything to draw right now. view: { eye, dimension, w, h, finder =
---- { ores, error } while looking for debris }
+--- { finds (BlockFinder:nearest), error, several (looking for more than one
+--- kind) } while looking for blocks }
 function hud.items(data, cfg, view, buildings)
   if not cfg.show then return {} end
-  local lines = hud.lines(data, cfg)
-  if view.finder then table.insert(lines, 1, hud.oreLine(view.finder)) end
+  local lines = view.finder and hud.finderLines(view.finder, cfg) or {}
+  for _, l in ipairs(hud.lines(data, cfg)) do lines[#lines + 1] = l end
   local items = hud.panel(lines, cfg, view.w, view.h)
   if view.finder and view.eye then
-    for _, item in ipairs(hud.ores(view.finder.ores, cfg, view.eye)) do items[#items + 1] = item end
+    for _, item in ipairs(hud.finds(view.finder, cfg, view.eye)) do items[#items + 1] = item end
   end
   if cfg.markers and data.online and view.eye and view.dimension == cfg.dimension then
     for _, item in ipairs(hud.markers(buildings, cfg, view.eye)) do items[#items + 1] = item end

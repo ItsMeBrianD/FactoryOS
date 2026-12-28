@@ -11,6 +11,7 @@ local SIZES = { 0.5, 0.75, 1, 1.25, 1.5, 2 }
 
 -- key in glasses.cfg, label, values to step through (nil = on / off)
 Settings.ROWS = {
+  { key = "finder", label = "Block finder", page = "finder" },   -- ui/glasses_finder.lua
   { key = "show", label = "Show overlay" },
   { key = "corner", label = "Corner display", values = hud.CORNERS },
   { key = "status", label = "  Status line" },
@@ -24,17 +25,18 @@ Settings.ROWS = {
   { key = "beams", label = "  Light beams" },
   { key = "markerSize", label = "  Marker size", values = SIZES },
   { key = "dimension", label = "  Factory is in" },
-  { key = "debris", label = "Find ancient debris" },
 }
 
---- opts.cfg, opts.save(), opts.dimension() -> the wearer's dimension or nil
+--- opts.cfg, opts.save(), opts.dimension() -> the wearer's dimension or nil;
+--- opts.open(page): a row that opens another page
 function Settings.new(opts)
-  return setmetatable({ cfg = opts.cfg, save = opts.save, dimension = opts.dimension,
+  return setmetatable({ cfg = opts.cfg, save = opts.save, dimension = opts.dimension, open = opts.open,
     selected = 1, top = 1 }, Settings)
 end
 
 function Settings:valueText(row)
   local v = self.cfg[row.key]
+  if row.page then return (v.on and "on" or "off") .. " >" end
   if row.key == "dimension" then return (tostring(v):gsub("^minecraft:", "")) end
   if type(v) == "boolean" then return v and "on" or "off" end
   return tostring(v)
@@ -44,6 +46,7 @@ function Settings:change(index)
   local row = Settings.ROWS[index]
   if not row then return end
   self.selected = index
+  if row.page then return self.open(row.page) end
   local cfg = self.cfg
   if row.key == "dimension" then
     -- Stand in the factory and tap: this is the place.
@@ -74,7 +77,7 @@ function Settings:draw(s)
     local value = self:valueText(row)
     s:fill(1, y, s.w, 1, bg)
     s:text(2, y, row.label, t.fg, bg)
-    s:textRight(s.w - 1, y, value, value == "off" and t.muted or t.up, bg)
+    s:textRight(s.w - 1, y, value, value:find("^off") and t.muted or t.up, bg)
     s:addHit(i, 1, y, s.w, 1)
   end
 end
