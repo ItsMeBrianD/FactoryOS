@@ -50,7 +50,7 @@ factoryos/
     codeserver.lua          serves code.manifest / code.file
     miners.lua              main: miners and their reports
     miner_drive.lua         miner: controls -> track and drill speeds
-    miner_motors.lua        miner: speed controllers, gearshifts with track brakes
+    miner_motors.lua        miner: speed controllers, gearshifts with track brakes, clutch
     miner_controls.lua      miner: cable bus inputs
     miner_sensors.lua       miner: cargo, fuel, stress, tilt, warnings
     tunnel_hold.lua         miner: steering that stays on the block grid

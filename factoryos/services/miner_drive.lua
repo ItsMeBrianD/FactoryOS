@@ -1,8 +1,8 @@
 -- services/miner_drive.lua
 -- Drives a tracked miner (apps/miner.lua): turns the driver's controls
 -- (services/miner_controls.lua) into speeds for the two tracks (skid steering)
--- and the drill (services/miner_motors.lua: speed controllers, or gearshifts
--- with track brakes), with tunnel hold (services/tunnel_hold.lua). It needs
+-- and the drill (services/miner_motors.lua: speed controllers, gearshifts
+-- with track brakes, a clutch), with tunnel hold (services/tunnel_hold.lua). It needs
 -- nothing from main or the network.
 --
 -- They keep turning when the computer stops, so every
@@ -91,7 +91,7 @@ end
 --- Everything to 0, whatever was sent before.
 function Drive:stop()
   for id, c in pairs(self.cfg.controllers) do
-    if Motors.valid(c) and not self.parts[id] then self.parts[id] = Motors.new(c, self.cfg.maxRpm) end
+    if Motors.block(c) and not self.parts[id] then self.parts[id] = Motors.new(c, self.cfg.maxRpm) end
   end
   for _, part in pairs(self.parts) do part:forget() end
   self.drillRpm, self.info, self.note, self.waiting = 0, nil, nil, false
