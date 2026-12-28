@@ -377,13 +377,21 @@ test("finder: common blocks are capped and don't hide rare ones", function()
   local c = settings({ finder = cfg })
   local view = { finds = f:nearest(HERE), several = true }
   eq(#view.finds, BlockFinder.MAX_EACH + 1)
-  local boxes, diamond = 0, nil
+  local boxes, diamond = 0, false
   for _, i in ipairs(hud.finds(view, c, HERE)) do
     if i.type == "Box" then boxes = boxes + 1 end
-    if i.key == "far14,16,0" then diamond = i.props.content end
+    if i.key == "find14,16,0" then diamond = true end
   end
   eq(boxes, 24)
-  eq(diamond, "Diamond ore 14m")
+  local function labelled(n)
+    c.finder.labels = n
+    local count = 0
+    for _, i in ipairs(hud.finds(view, c, HERE)) do if i.type == "Text" then count = count + 1 end end
+    return count
+  end
+  eq(BlockFinder.defaults().labels, 3)
+  eq(labelled(0), 0) eq(labelled(3), 3) eq(labelled(99), 24)
+  assert(diamond, "the diamond glows too")
   eq(texts(hud.finderLines(view, c)), "Coal ore: 200+, nearest 1m|Diamond ore: 1, nearest 14m")
 end)
 
@@ -417,12 +425,18 @@ test("finder page: colours, glow, search and going back", function()
   p:key("left") p:key("left") p:key("left") p:key("left") p:key("left")
   eq(cfg.opacity, 0.6, "wraps around")
   p:key("down") p:key("right")
+  eq(cfg.labels, 5)
+  p:key("left") p:key("left") p:key("left")
+  eq(cfg.labels, 0)
+  p:key("left")
+  eq(cfg.labels, 99, "wraps around")
+  p:key("down") p:key("right")
   eq(cfg.colours.debris, "red")
   p:key("left") p:key("left")
   eq(cfg.colours.debris, "lightGray")
-  p:touch({ index = 4 })
+  p:touch({ index = 5 })
   eq(cfg.targets.diamond, true)
-  p:touch({ index = 4, part = "colour" })
+  p:touch({ index = 5, part = "colour" })
   eq(cfg.colours.diamond, "cyan")
   for ch in ("shr"):gmatch(".") do p:char(ch) end
   p:key("enter")
@@ -681,7 +695,8 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
   send("mouse_click", 1, 5, 2)
   run(1)
   assert(rows[2]:find("Type to search"), rows[2])
-  assert(rows[5]:find("Ancient debris"), rows[5])
+  assert(rows[5]:find("Labels.*closest 3"), rows[5])
+  assert(rows[6]:find("Ancient debris"), rows[6])
   for ch in ("shriek"):gmatch(".") do send("char", ch) end
   run(1)
   assert(rows[2]:find("Search: shriek_", 1, true), rows[2])

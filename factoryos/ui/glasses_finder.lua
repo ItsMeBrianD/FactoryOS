@@ -1,6 +1,7 @@
 -- ui/glasses_finder.lua
 -- The block finder's page on the smart glasses' own screen: what to look for,
--- in which colour, and how strong the glow is (services/block_finder.lua).
+-- in which colour, how strong the glow is and how many finds get a label
+-- (services/block_finder.lua).
 --
 -- Type to search, Up/Down + Enter or tap to switch a block on or off,
 -- Left/Right or a tap on the coloured square for its colour. Backspace clears
@@ -13,6 +14,7 @@ local Finder = {}
 Finder.__index = Finder
 
 Finder.GLOW = { 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.6 }
+Finder.LABELS = { 0, 1, 3, 5, 10, 99 }   -- 99: every find that is drawn
 
 --- opts.cfg: glasses.cfg `finder`; opts.finder: BlockFinder; opts.save();
 --- opts.back(): leave the page
@@ -25,18 +27,24 @@ function Finder:open()
   self.query, self.selected, self.top = "", 1, 1
 end
 
---- { { action = "on" | "glow" } | { target }, ... }
+--- { { action = "on" | "glow" | "labels" } | { target }, ... }
 function Finder:rows()
   local rows = {}
-  if self.query == "" then rows = { { action = "on" }, { action = "glow" } } end
+  if self.query == "" then rows = { { action = "on" }, { action = "glow" }, { action = "labels" } } end
   for _, t in ipairs(self.finder:search(self.cfg, self.query)) do rows[#rows + 1] = { target = t } end
   return rows
 end
 
-function Finder:stepGlow(by)
+--- The value `by` steps from `now` in `values` (ascending), wrapping around.
+local function step(values, now, by)
   local at = 1
-  for i, v in ipairs(Finder.GLOW) do if v <= self.cfg.opacity + 1e-6 then at = i end end
-  self.cfg.opacity = Finder.GLOW[(at - 1 + by) % #Finder.GLOW + 1]
+  for i, v in ipairs(values) do if v <= now + 1e-6 then at = i end end
+  return values[(at - 1 + by) % #values + 1]
+end
+
+local function labelsText(n)
+  if n <= 0 then return "off" end
+  return n >= 99 and "all" or "closest " .. n
 end
 
 --- part: "colour" (step it by `by`) or nil (switch on / off)
@@ -44,7 +52,8 @@ function Finder:change(index, part, by)
   local row = self:rows()[index]
   if not row then return end
   self.selected = index
-  if row.action == "glow" then self:stepGlow(by or 1)
+  if row.action == "glow" then self.cfg.opacity = step(Finder.GLOW, self.cfg.opacity, by or 1)
+  elseif row.action == "labels" then self.cfg.labels = step(Finder.LABELS, self.cfg.labels, by or 1)
   elseif row.action == "on" then self.cfg.on = not self.cfg.on
   elseif part == "colour" then BlockFinder.stepColour(self.cfg, row.target, by or 1)
   else BlockFinder.toggle(self.cfg, row.target) end
@@ -105,6 +114,7 @@ function Finder:draw(s)
     if row.action == "on" then label, value = "Block finder", self.cfg.on and "on" or "off"
     elseif row.action == "glow" then
       label, value = "Glow strength", ("%d%%"):format(math.floor(self.cfg.opacity * 100 + 0.5))
+    elseif row.action == "labels" then label, value = "Labels", labelsText(self.cfg.labels)
     else
       label, value = row.target.label, self.cfg.targets[row.target.key] and "on" or "off"
       s:text(2, y, "  ", t.fg, colors[BlockFinder.colour(self.cfg, row.target).name])
