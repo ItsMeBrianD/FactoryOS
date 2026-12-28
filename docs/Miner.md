@@ -12,7 +12,7 @@ north, east, south or west. It reports to main like a building does.
 | **Multi-Channel Cable Bus** | Drive-By-Sable | Brings the controls to the computer |
 | Control desk with a steering wheel and throttle | Create Aeroworks 1.5.0 or newer | The driver's seat. Add a switch or button for the drill and one for tunnel hold. |
 | A **Directional Gearshift** for the left track and one for the right track | Create: Simulated | What the computer drives. A Rotation Speed Controller works too, but takes more room. See [below](#gearshifts-or-speed-controllers). |
-| A **Clutch** for the drill | Create | Switches the drill on and off |
+| A **Clutch** for the drill, or one per drill head | Create | Switches the drill on and off |
 | Create Propulsion: Simulated | | Tunnel hold needs its position and heading. Driving works without it. |
 
 Cable each control on the desk to **its own channel** of the cable bus. Don't cable anything
@@ -31,6 +31,8 @@ Each track runs on a gearshift or a speed controller, the drill on any of the th
 - **Clutch**, one block, drill only: on and off, at the engine's speed. It can't reverse, but a
   borehead digs the same either way round. Needs Create: Avionics 0.8.2 or newer. Until **T** has
   found it, the drill turns whenever the engine runs.
+  With several drill heads, answer **d** for each in setup: they switch on and off together. Use
+  Create's own Clutch: a computer can't switch the Inverted Clutch from Create: Connected.
 - **Rotation Speed Controller** with a large cogwheel on top: any speed, for any kind of track.
 
 A compact drivetrain, from above, 5 blocks wide (T = track):

@@ -30,6 +30,7 @@ Motors.__index = Motors
 Motors.CONTROLLER = "Create_RotationSpeedController"
 Motors.GEARSHIFT = "directional_gearshift"
 Motors.CLUTCH = "create:clutch"
+Motors.INVERTED_CLUTCH = "create_connected:inverted_clutch"   -- Avionics can't set these
 Motors.COGWHEEL = "flanged_cogwheel"
 Motors.STEPS = 15
 
@@ -81,9 +82,9 @@ local function send(name, method, value)
   return ok
 end
 
---- Send a value unless it's what this part has already.
+--- Send a value unless it's what this part has already (and it's still there).
 function Motors:change(name, method, value)
-  if self.sent[name] == value then return true end
+  if self.sent[name] == value and peripheral.isPresent(name) then return true end
   local ok = send(name, method, value)
   if ok then self.sent[name] = value else self.sent[name] = nil end
   return ok, name
@@ -197,6 +198,10 @@ function Motors.discover()
     end
   end
   for _, name in ipairs(Motors.find(Motors.CONTROLLER)) do specs[#specs + 1] = { name = name } end
+
+  for _, c in ipairs(Motors.find(Motors.INVERTED_CLUTCH)) do
+    problem("%s only follows redstone. Use Create's own Clutch instead of an inverted one.", c)
+  end
 
   -- Clutches last: one in front of the other parts would cut them off.
   for _, c in ipairs(Motors.find(Motors.CLUTCH)) do
