@@ -43,6 +43,7 @@ factoryos/
     nodes.lua               building registry + remote gauges
     building.lua            node side: gauges, ticker, packagers
     flow.lua                node side: per-minute in/out buckets
+    fuel.lua                node side: fuel tanks, time left
     generators.lua          node side: switches generators by network stress
     map.lua                 map entities
     block_finder.lua        smart glasses: ores and other blocks from a Geo Scanner

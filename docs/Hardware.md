@@ -4,7 +4,7 @@
 |---|---|---|---|
 | **Main** | **Advanced Computer** (gold). On a basic computer `apps/main.lua` prints an error and stops. | Ender modem (or wireless) for the network; Stock Ticker (on a wired modem or touching) | Monitors, disk drive, speaker, Redstone Requesters, Stressometers / Speedometers, Packagers / Frogports / Postboxes, a chest (for importing addresses from a clipboard) |
 | **Pocket remote** | Advanced pocket computer (26x20 screen) | Ender (or wireless) modem upgrade | Speaker upgrade |
-| **Building node** | Any computer in a building | Ender or wireless modem | Stressometers / Speedometers, a Stock Ticker, Packagers (in/out counts), a monitor, Redstone Relays on [generators](Generators) |
+| **Building node** | Any computer in a building | Ender or wireless modem | Stressometers / Speedometers, a Stock Ticker, Packagers (in/out counts), a monitor, Redstone Relays on [generators](Generators) and their fuel tanks |
 | **Miner** | The computer on a tracked Create: Offroad miner | Avionics Controller, Multi-Channel Cable Bus ([Miner](Miner)) | Ender modem (to report to main and get updates) |
 | **GPS host** | Any computer, at least 4 of them | Ender modem (a wireless modem works within range) | none |
 

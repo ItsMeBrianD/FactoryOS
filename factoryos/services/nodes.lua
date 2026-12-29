@@ -8,7 +8,7 @@
 --
 -- Ops:
 --   nodes.report { name, version, uptime, peripherals = { {name,type}, ... },
---                  gauges?, stock?, flow?, packagers?, generators?,
+--                  gauges?, stock?, flow?, packagers?, generators?, fuel?,
 --                  pos? = {x,y,z}, posSource? = "gps"|"manual"|"none" }
 --                -> { reportSeconds, resetToken? }
 --                pos is the building's map position (core/position.lua); "none"
@@ -18,7 +18,7 @@
 --   nodes.colony { colony = payload|false }  MineColonies data from a Colony
 --                Integrator there (services/colony_reader.lua); false = none
 --   nodes.list   -> { nodes = { summary, ... } }   sorted by name
---   nodes.detail { id } -> summary + { stock, flow, packagers, generators, gauges,
+--   nodes.detail { id } -> summary + { stock, flow, packagers, generators, fuel, gauges,
 --                          peripherals }
 -- A summary is { id, name, online, version, ageSeconds, uptime, kinds, total,
 -- inPerMin, outPerMin, packagers, gauges, health = "ok"|"warn"|"bad"|nil,
@@ -30,6 +30,8 @@
 -- gauges wired to main. While a node is offline they keep their last reading
 -- (the node's own "went offline" notice covers it).
 --
+-- onFuel(node, tank, kind) for a fuel tank there (services/fuel.lua) that got
+-- "low", "empty" or is "ok" again.
 -- onEvent(kind, node) for kind = "joined" | "online" | "offline" | "renamed".
 
 local log = require("core.log")
@@ -49,6 +51,7 @@ function Nodes.new(opts)
     config = opts.config,
     clock = opts.clock or os.clock,
     onEvent = opts.onEvent,
+    onFuel = opts.onFuel,
     healthOf = opts.healthOf,   -- function(gaugeName) -> "ok"|"warn"|"bad"|nil
     offlineAfter = opts.offlineAfter or Nodes.OFFLINE_AFTER,
     nodes = {},   -- id -> node
@@ -112,6 +115,7 @@ function Nodes:report(id, args)
   node.packagers = type(args.packagers) == "table" and args.packagers or {}
   node.generators = type(args.generators) == "table" and type(args.generators.list) == "table"
     and args.generators or nil
+  self:setFuel(node, args.fuel)
   local moved = self:setPos(node, args)
   if kind == "joined" or kind == "renamed" or moved then self:save() end
   if kind then self:emit(kind, node) end
@@ -130,6 +134,25 @@ function Nodes:setPos(node, args)
     and old.z == pos.z and node.posSource == source)
   node.pos, node.posSource = pos, source
   return not same
+end
+
+local FUEL_LEVEL = { ok = 0, low = 1, empty = 2 }
+
+--- Fuel tanks from a report. Each step down is told once, until it's ok again.
+function Nodes:setFuel(node, list)
+  node.fuel = type(list) == "table" and #list > 0 and list or nil
+  local told = node.fuelTold or {}
+  node.fuelTold = {}
+  for _, f in ipairs(node.fuel or {}) do
+    if type(f) == "table" and f.name then
+      local level, before = FUEL_LEVEL[f.state], told[f.name] or 0
+      node.fuelTold[f.name] = level and (level == 0 and 0 or math.max(level, before)) or before
+      if self.onFuel and level and (level > before or (level == 0 and before > 0)) then
+        local ok, err = pcall(self.onFuel, node, f, f.state)
+        if not ok then log.warn("nodes: onFuel: %s", tostring(err)) end
+      end
+    end
+  end
 end
 
 --- Store gauge readings from a node (nodes.report or nodes.gauges).
@@ -276,6 +299,7 @@ function Nodes:detail(id)
   out.flow = node.flow
   out.packagers = node.packagers or {}
   out.generators = node.generators
+  out.fuel = node.fuel
   out.peripherals = node.peripherals or {}
   out.gauges = {}
   for periph, g in pairs(node.gauges or {}) do

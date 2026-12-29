@@ -26,7 +26,7 @@ wget run https://raw.githubusercontent.com/ItsMeBrianD/FactoryOS/main/install.lu
 - [Install and updates](Updates): the GitHub installer, self-update, rollback and auto-restart
 - [Reset all data](Reset-All-Data): what a reset wipes and what it keeps
 - [Miner](Miner): drive a tracked Create: Offroad miner and keep its tunnels on the block grid
-- [Generators](Generators): switch diesel generators on and off by the stress on their network
+- [Generators](Generators): switch diesel generators on and off by the stress on their network, and watch their fuel
 - [Printed guidebook](Guidebook): print the quick reference as an in-game book
 
 ## Reference

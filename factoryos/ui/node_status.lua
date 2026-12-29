@@ -9,10 +9,12 @@
 --     link = { "online, main #1 20ms", "online #1" }, linkColour = colors.lime,
 --     flow = { inPerMin = 3, outPerMin = 1.5 },   -- nil when there's no Packager
 --     generators = { running = 2, total = 4, problem = nil },   -- nil when there are none
+--     fuel = Fuel.worst(...),                     -- the tank to worry about, or nil
 --     restarting = "Updating FactoryOS (abc)",     -- or nil
 --   })
 
 local util = require("core.util")
+local Fuel = require("services.fuel")
 
 local NodeStatus = {}
 
@@ -48,6 +50,12 @@ function NodeStatus.lines(state)
   if gens then
     lines[#lines + 1] = { { ("%d of %d generators on"):format(gens.running, gens.total),
       ("generators %d/%d"):format(gens.running, gens.total) }, gens.problem and colors.red or colors.white }
+  end
+  if state.fuel then
+    local st, words = state.fuel.state, {}
+    for i, text in ipairs(Fuel.wordings(state.fuel)) do words[i] = "fuel " .. text end
+    lines[#lines + 1] = { words, (st == "ok" or st == "reading") and colors.white
+      or st == "low" and colors.orange or colors.red }
   end
   if state.restarting then
     lines[#lines + 1] = { { state.restarting, "Updating..." }, colors.orange }

@@ -1,7 +1,7 @@
 -- test/generators_test.lua
 -- Generators (services/generators.lua) against a simulated kinetic network with
 -- Diesel Generators behind Redstone Relays: starting, stopping, overstress, no
--- fuel, other power sources, lost parts. Then the setup page, main's side and
+-- fuel, other power sources, lost parts. Fuel tanks. Then the setup page, main's side and
 -- screens, and the whole node app. A rough stand-in for the game, not a copy.
 -- Run from the repo root (computer/1):  lua test/generators_test.lua
 package.path = "./factoryos/?.lua;" .. package.path
@@ -46,6 +46,12 @@ local function world(o)
         if (W.signal[i] or false) ~= v then W.switches = W.switches + 1 end
         W.signal[i] = v
       end }
+  end
+  for name, t in pairs(W.tanks or {}) do
+    parts[name] = { type = "fluid_storage", tanks = function()
+      if W.app then coroutine.yield() end   -- waits for a tick, and the event is lost
+      return t.amount > 0 and { { name = "createdieselgenerators:diesel", amount = t.amount } } or {}
+    end }
   end
 end
 local function part(n) return not W.gone[n] and parts[n] or nil end
@@ -257,6 +263,59 @@ test("a test switches one the other way and back, even on Ctrl+T", function()
 end)
 
 ---------------------------------------------------------------------------
+-- Fuel
+---------------------------------------------------------------------------
+
+local Fuel = require("services.fuel")
+local function tank(amount)
+  world({ tanks = { t = { amount = amount } } })
+  local cfg = config(0, { tanks = { { tank = "t", name = "Fuel tank 1", full = false } } })
+  local saves = 0
+  local fuel = Fuel.new({ cfg = cfg, save = function() saves = saves + 1 end })
+  return fuel, W.tanks.t, cfg.tanks[1], function() return saves end
+end
+local function burn(fuel, t, seconds, perSecond)
+  for _ = 1, seconds / 5 do W.t = W.t + 5 t.amount = math.max(0, t.amount - perSecond * 5) fuel:step() end
+end
+
+test("fuel: the most seen is full, time left follows the last 5 minutes", function()
+  local fuel, t, cfg, saves = tank(0)
+  eq(fuel:payload()[1].state, "reading")
+  fuel:step() eq(fuel:payload()[1].state, "empty")
+  burn(fuel, t, 500, -200)                       -- fills to 100 B
+  eq(t.amount, 100000) eq(cfg.seen, 100000) eq(fuel:payload()[1].percent, 100)
+  assert(saves() <= 10, "not saved at every reading: " .. saves())
+  eq(fuel:payload()[1].minutes, nil, "filling")
+  burn(fuel, t, 400, 20)
+  local f = fuel:payload()[1]
+  eq(f.percent, 92) eq(f.minutes, 76) eq(f.state, "ok")
+  eq(Fuel.wordings(f)[1], "92%, 92 B, 1.3 h left")
+  burn(fuel, t, 400, 50) eq(fuel:payload()[1].minutes, 24)
+end)
+
+test("fuel: low, empty and back, without flicker; missing tank", function()
+  local fuel, t = tank(100000)
+  fuel:step()
+  t.amount = 19000 eq(fuel:step(), true) eq(fuel:payload()[1].state, "low")
+  t.amount = 22000 eq(fuel:step(), false, "needs 25%")
+  t.amount = 0 fuel:step() eq(fuel:payload()[1].state, "empty")
+  t.amount = 30000 fuel:step() eq(fuel:payload()[1].state, "ok")
+  W.gone.t = true eq(fuel:step(), true) eq(fuel:payload()[1].state, "tank missing")
+  eq(Fuel.wordings(fuel:payload()[1])[1], "tank missing")
+  W.gone = {} fuel:step() eq(fuel:payload()[1].state, "ok")
+end)
+
+test("main tells about fuel once per step down", function()
+  world({ told = {} })
+  local nodes = require("services.nodes").new({ onFuel = function(_, _, kind) W.told[#W.told + 1] = kind end })
+  for _, s in ipairs({ "ok", "low", "low", "empty", "low", "empty", "tank missing", "empty", "ok", "ok", "low" }) do
+    nodes:report(7, { name = "Power", fuel = { { name = "Fuel tank 1", state = s } } })
+  end
+  eq(table.concat(W.told, " "), "low empty ok low")
+  eq(nodes:detail(7).fuel[1].state, "low")
+end)
+
+---------------------------------------------------------------------------
 -- The whole node app, with the setup page
 ---------------------------------------------------------------------------
 
@@ -385,7 +444,7 @@ end
 local function has(screen, text) assert(screen:find(text, 1, true), "no '" .. text .. "' in\n" .. screen) end
 
 test("app: add, name and test a generator on the setup page, then it switches", function()
-  world({ load = 100, gen = { 1000, 1000 } })
+  world({ load = 100, gen = { 1000, 1000 }, app = true, tanks = { ["create:fluid_tank_0"] = { amount = 144000 } } })
   local files = { ["factoryos/config/node.cfg"] = encode({ name = "Power" }) }
   app(files, function(env)
     env.run(3)
@@ -419,13 +478,33 @@ test("app: add, name and test a generator on the setup page, then it switches", 
     has(screen, "Big Bertha") has(screen, "running") has(screen, "stopped") has(screen, "load 10% now")
     has(screen, "Stop one if the rest stay under") has(screen, "Always keep running")
     eq(on(), "1-", "switches while the page is open")
+    for _ = 1, 3 do env.key("down") end                  -- Generator 2, Add a generator, Add a fuel tank
+    env.key("enter")
+    has(env.screen(), "Looking...")
+    env.run(3)
+    has(env.screen(), "create:fluid_tank_0") has(env.screen(), "144 B Diesel")
+    env.key("enter")
+    has(env.screen(), "Fuel tank 1")
+    env.run(7)
+    has(env.screen(), "100%, 144 B") has(env.screen(), "Warn when fuel is under")
+    env.key("enter")                                     -- the new tank is selected
+    has(env.screen(), "144 B (most seen so far)")
+    env.key("end") env.key("up") env.key("enter")        -- full at
+    env.send("char", "2") env.send("char", "8") env.send("char", "8") env.key("enter")
+    env.run(7)
+    has(env.screen(), "50%, 144 B")
+    W.tanks["create:fluid_tank_0"].amount = 28800
+    env.run(7)
+    env.key("backspace")
+    has(env.screen(), "10%, 28 B")
     env.key("backspace")
     env.run(2)
-    has(env.screen(), "1 of 2 running, load 10%")
+    has(env.screen(), "1 of 2 running, load 10%") has(env.screen(), "Fuel      10%, 28 B")
     local cfg = textutils.unserialize(files["factoryos/config/generators.cfg"])
     eq(cfg.list[1].name, "Big Bertha") eq(cfg.list[2].relay, "redstone_relay_2")
     local last
     for _, r in ipairs(env.requests) do if r.op == "nodes.report" then last = r.args end end
+    eq(last.fuel[1].state, "low") eq(last.fuel[1].name, "Fuel tank 1") eq(cfg.tanks[1].full, 288000)
     eq(last.generators.list[1].name, "Big Bertha") eq(last.generators.list[2].state, "stopped")
     env.send("terminate")
     eq(env.dead(), true) eq(on(), "12", "all run when the program ends")
@@ -473,6 +552,7 @@ end)
 -- Main's side
 ---------------------------------------------------------------------------
 
+local FUEL = { { name = "Fuel tank 1", state = "low", percent = 18, amount = 51800, minutes = 25 } }
 local PAYLOAD = { percent = 62, running = 2, total = 4, list = { { name = "Generator 1", state = "running", mode = "auto" },
   { name = "Big Bertha", state = "no power", mode = "auto" }, { name = "Generator 3", state = "relay missing", mode = "auto" },
   { name = "Generator 4", state = "stopped", mode = "auto" } } }
@@ -481,7 +561,7 @@ test("main keeps the generators of a building and shows them", function()
   world()
   local Nodes = require("services.nodes")
   local nodes = Nodes.new()
-  nodes:report(7, { name = "Power", generators = PAYLOAD })
+  nodes:report(7, { name = "Power", generators = PAYLOAD, fuel = FUEL })
   eq(nodes:detail(7).generators.list[2].name, "Big Bertha")
   local Screen = require("ui.screen")
   local View = require("views.buildings_view")
@@ -506,7 +586,7 @@ test("main keeps the generators of a building and shows them", function()
     for y = 1, h do all[y] = rows[y] or "" end
     all = table.concat(all, "\n")
     if os.getenv("DUMP") then realPrint(all .. "\n" .. ("="):rep(w)) end
-    if h >= 24 then has(all, "Big Bertha") has(all, "relay missing") end
+    if h >= 24 then has(all, "Big Bertha") has(all, "relay missing") has(all, "18%") end
   end
   nodes:report(7, { name = "Power" })
   eq(nodes:detail(7).generators, nil)
@@ -515,19 +595,24 @@ end)
 test("pocket lists them; the node's monitor counts them", function()
   local Pocket = require("views.pocket_buildings")
   local tab = Pocket.new({ client = {} })
-  tab.open, tab.detail = 7, { name = "Power", generators = PAYLOAD }
+  tab.open, tab.detail = 7, { name = "Power", generators = PAYLOAD, fuel = FUEL }
   tab:rebuild()
   local found
   for _, row in ipairs(tab.list.rows) do if row.text == "Big Bertha" then found = row end end
+  local right
+  for _, row in ipairs(tab.list.rows) do if row.text == "Fuel tank 1" then right = row.right end end
+  eq(right, "18%, 25 min")
   eq(found.right, "no power") eq(found.colour, "warn")
   local lines = require("ui.node_status").lines({ name = "Power", generators = PAYLOAD })
   eq(lines[#lines][1][1], "2 of 4 generators on")
+  lines = require("ui.node_status").lines({ name = "Power", fuel = FUEL[1] })
+  eq(lines[#lines][1][3], "fuel 18%, 25 min") eq(lines[#lines][2], "orange")
 end)
 
 test("the node file set has the new files", function()
   local have = {}
   for _, p in ipairs(require("core.nodefiles").FILES) do have[p] = true end
-  assert(have["services/generators.lua"] and have["ui/generator_setup.lua"] and have["ui/menu.lua"] and have["ui/number_field.lua"])
+  assert(have["services/generators.lua"] and have["ui/generator_setup.lua"] and have["ui/menu.lua"] and have["services/fuel.lua"] and have["ui/number_field.lua"])
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

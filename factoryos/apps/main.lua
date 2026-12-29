@@ -47,7 +47,9 @@ local Gps = require("services.gps")
 local GpsEditor = require("ui.gps_editor")
 local Nodes = require("services.nodes")
 local Map = require("services.map")
+local Fuel = require("services.fuel")
 local Miners = require("services.miners")
+local util = require("core.util")
 local CodeServer = require("services.codeserver")
 local Provision = require("services.provision")
 local Remotes = require("services.remotes")
@@ -319,6 +321,16 @@ local nodes = Nodes.new({
     if kind == "offline" then sound:play("notice") end
     api.notice(server, NODE_LEVELS[kind] or "info", text, kind == "offline" and "notice" or nil)
     if not editing and drawHome then drawHome() end
+  end,
+  -- Generator fuel (services/fuel.lua): sounds and notices like machine health.
+  onFuel = function(node, tank, kind)
+    local event = kind == "empty" and "problem" or kind == "low" and "warn" or "recovered"
+    local text = ("%s: %s %s"):format(kind == "empty" and "Out of fuel" or kind == "low" and "Fuel low" or "Fuel is back",
+      node.name, tank.name)
+    if kind ~= "empty" then text = text .. " " .. util.fit(Fuel.wordings(tank), 24) end
+    log.info("fuel: %s", text)
+    sound:play(HEALTH_CUES[event])
+    api.notice(server, HEALTH_LEVELS[event], text, HEALTH_CUES[event])
   end,
 })
 ---------------------------------------------------------------------------
