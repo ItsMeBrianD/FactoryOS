@@ -10,6 +10,7 @@
 --   view:touch(id) -> true if handled (caller should redraw)
 
 local util = require("core.util")
+local Fuel = require("services.fuel")
 local Screen = require("ui.screen")
 
 local BuildingsView = {}
@@ -327,6 +328,7 @@ function sections.gauges(s, d, x, y, w, rows)
   return used
 end
 
+local FUEL = { ok = "up", low = "warn", reading = "muted" }
 local GENERATOR = { running = "up", stopped = "muted", ["no power"] = "warn", ["relay missing"] = "down" }
 
 function sections.generators(s, d, x, y, w, rows)
@@ -343,6 +345,19 @@ function sections.generators(s, d, x, y, w, rows)
     local state = util.truncate(g.state or "?", math.max(2, w - 8))
     s:text(x, y + used, util.padRight(g.name or "?", w - #state - 1), t.fg)
     s:textRight(x + w - 1, y + used, state, themeColour(t, GENERATOR[g.state] or "muted"))
+    used = used + 1
+  end
+  return used
+end
+
+function sections.fuel(s, d, x, y, w, rows)
+  if not d.fuel or rows < 1 then return 0 end
+  local used = 0
+  for _, f in ipairs(d.fuel) do
+    if used >= rows then break end
+    local text = util.fit(Fuel.wordings(f), math.max(4, w - 12))
+    s:text(x, y + used, util.padRight(f.name or "?", w - #text - 1), s.theme.fg)
+    s:textRight(x + w - 1, y + used, text, themeColour(s.theme, FUEL[f.state] or "down"))
     used = used + 1
   end
   return used
@@ -398,12 +413,12 @@ function BuildingsView:drawDetail(s)
     local y = column(s, d, { "noPackager", "inList" }, 2, top, lw, s.h - 2, { listRows = listRows - 1 })
     column(s, d, { "outList" }, 2, y + 1, lw, s.h - 2, { listRows = listRows - 1 })
     sections.destinations(s, d, 2, s.h - 1, lw, 1)
-    column(s, d, { "lastHour", "generators", "stock", "gauges" }, rx, top, rw, s.h)
+    column(s, d, { "lastHour", "generators", "fuel", "stock", "gauges" }, rx, top, rw, s.h)
   else
     -- One column, most useful first; whatever doesn't fit is left out.
     local rows = s.h - top + 1
     local listRows = math.max(1, math.floor((rows - 2) / 4))
-    column(s, d, { "noPackager", "inList", "outList", "generators", "gauges", "lastHour", "stock" },
+    column(s, d, { "noPackager", "inList", "outList", "generators", "fuel", "gauges", "lastHour", "stock" },
       2, top, s.w - 2, s.h, { listRows = listRows })
   end
 end

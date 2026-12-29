@@ -43,6 +43,7 @@ nodefiles.FILES = {
   "services/building.lua",
   "services/colony_reader.lua",
   "services/flow.lua",
+  "services/fuel.lua",
   "services/generators.lua",
   "services/miner_controls.lua",
   "services/miner_drive.lua",

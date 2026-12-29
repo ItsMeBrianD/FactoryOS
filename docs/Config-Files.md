@@ -21,7 +21,7 @@ defaults on first load, and you can edit them in game (`edit /factoryos/config/m
 | `config/reset.cfg` | main | Current reset token |
 | `config/sound.cfg` | all | `enabled`, `speaker`, `volume`, `cooldownSeconds`, `autoActions`, `cues` |
 | `config/node.cfg` | node | `name`, `server`, `modem`, `monitor`, `textScale`, `resetToken`, `pos`, `posOffset` |
-| `config/generators.cfg` | node | `gauge`, `startPercent`, `stopPercent`, `stopSeconds`, `keep`, `list` `{ relay, name, mode }` ([Generators](Generators)) |
+| `config/generators.cfg` | node | `gauge`, `startPercent`, `stopPercent`, `stopSeconds`, `keep`, `list` `{ relay, name, mode }`, `tanks` `{ tank, name, full, seen }`, `fuelWarn` ([Generators](Generators)) |
 | `config/pocket.cfg` | pocket | `server`, `modem`, `refreshSeconds`, `timeout`, `sort`, `orderCount`, `page` |
 | `config/glasses.cfg` | smart glasses | `show`, `corner`, `textSize`, `background`, `status`, `problems`, `lowStock`, `orders`, `miners`, `maxLines`, `markers`, `markWarnings`, `beams`, `markerSize`, `markerDelay`, `dimension`, `finder` (`on`, `opacity`, `labels`, `distance`, `targets`, `colours`, `added`), `prospect` (`on`, `times`, `marks`, `ores`), `server`, `modem` |
 | `config/prospects.cfg` | smart glasses | Written by the glasses: per dimension, how many chunks were counted (`chunks`), ore totals (`sums`), the best chunks (`best`) |

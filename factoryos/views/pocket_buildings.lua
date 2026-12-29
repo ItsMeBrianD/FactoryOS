@@ -8,8 +8,10 @@
 
 local util = require("core.util")
 local List = require("ui.list")
+local Fuel = require("services.fuel")
 
 local POLL_SECONDS = 5
+local FUEL = { ok = "up", low = "warn", reading = "muted" }
 local GENERATOR = { running = "up", stopped = "muted", ["no power"] = "warn", ["relay missing"] = "down" }
 
 local BuildingsTab = {}
@@ -111,6 +113,13 @@ function BuildingsTab:rebuild()
       for i, g in ipairs(gens.list) do
         rows[#rows + 1] = { key = "gen:" .. i, text = g.name or "?", right = g.state,
           colour = GENERATOR[g.state] or "muted" }
+      end
+    end
+    if d.fuel then
+      rows[#rows + 1] = { header = true, label = "Fuel" }
+      for i, f in ipairs(d.fuel) do
+        rows[#rows + 1] = { key = "fuel:" .. i, text = f.name or "?", right = util.fit(Fuel.wordings(f), 13),
+          colour = FUEL[f.state] or "down" }
       end
     end
     if #(d.gauges or {}) > 0 then

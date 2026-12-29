@@ -29,6 +29,7 @@
 --   startPercent, stopPercent, stopSeconds, keep
 --   list          { { relay = "redstone_relay_0", name = "Generator 1",
 --                     mode = "auto"|"on"|"off" }, ... }   started top to bottom
+--   tanks, fuelWarn   the fuel, see services/fuel.lua
 --
 --   local gens = Generators.new({ cfg = cfg, gauges = function() return building.gauges end })
 --   gens:step()      -- every second; true when something visible changed
@@ -39,7 +40,8 @@ local log = require("core.log")
 local Generators = {}
 Generators.__index = Generators
 
-Generators.DEFAULTS = { gauge = false, startPercent = 80, stopPercent = 60, stopSeconds = 30, keep = 1, list = {} }
+Generators.DEFAULTS = { gauge = false, startPercent = 80, stopPercent = 60, stopSeconds = 30, keep = 1, list = {},
+  tanks = {}, fuelWarn = 20 }   -- services/fuel.lua
 Generators.RELAY = "redstone_relay"
 Generators.START_SECONDS = 3    -- high load must last this long
 Generators.SETTLE_SECONDS = 3   -- after switching, before the capacity is read

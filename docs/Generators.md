@@ -3,7 +3,7 @@
 A building computer can switch **Create Diesel Generators** on and off by the stress on their
 network, so only as many run (and burn fuel) as the factory needs.
 
-Not tried in game yet. How the engines, relays and Stressometer behave comes from the source of
+The switching works in game. The fuel tanks haven't been tried there yet. How the engines, relays and Stressometer behave comes from the source of
 Create Diesel Generators 1.3.16, CC: Tweaked and Create 6.0.10.
 
 ## What to build
@@ -17,6 +17,9 @@ Create Diesel Generators 1.3.16, CC: Tweaked and Create 6.0.10.
 2. A **Stressometer** on the shafts the generators share.
 3. A **wired modem** on every relay, on the Stressometer and on the building computer, joined
    by networking cable. Right-click the modems on the relays and the Stressometer: they turn red.
+
+4. To watch the fuel, a wired modem on the **fuel tank**, on the same cable. One modem reads a
+   whole Create Fluid Tank.
 
 The computer also needs its ender or wireless modem, like every [building node](Setup-and-Pairing).
 
@@ -39,6 +42,20 @@ Press **G** on the building computer. One page has everything:
 
 Generators start from the top of the list and stop from the bottom. FactoryOS measures what each
 one adds when it switches it, so they don't have to be the same size.
+
+## Fuel
+**Add a fuel tank...** on the same page lists every tank it can reach and what's in it. The
+page, main's monitors and the pocket remote then show how full it is and about how long the
+fuel lasts. That time follows how fast the level fell over the last 5 minutes, so it takes a
+minute to show up and isn't there while the tank fills.
+
+- **Full at:** the computer can read how much is in a tank but not how much fits. Until you type
+  the size, in buckets, the most it has ever seen in the tank counts as full. A Create Fluid
+  Tank holds 8 buckets per block with Create's default settings, so 3 x 3 x 4 blocks is 288.
+- **Warn when fuel is under** (20%): main beeps and sends a notice to the pocket remote when a
+  tank gets low, when it's empty and when it's filled again.
+
+The fuel level doesn't change which generators run.
 
 ## When something is wrong
 - **A generator never stops:** the front of its relay isn't against it. Check with **T**.

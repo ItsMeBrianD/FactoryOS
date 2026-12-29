@@ -77,6 +77,7 @@
 --                  gauges?, stock?, flow?, packagers?,
 --                  generators? = { percent, problem, running, total,
 --                    list = { {name,state,mode}, ... } }   (services/generators.lua)
+--                  fuel? = { {name,state,percent,amount,minutes,fluid}, ... }   (services/fuel.lua)
 --                  pos? = {x,y,z}, posSource? = "gps"|"manual"|"none" }
 --                -> { reportSeconds, resetToken? }   (first report registers the node;
 --                   a node that sees a new resetToken wipes its data, services/reset.lua)
@@ -87,7 +88,7 @@
 --   nodes.list   -> { nodes = { {id,name,online,version,ageSeconds,uptime,kinds,total,
 --                                inPerMin,outPerMin,packagers,gauges,health,pos,posSource}, ... } }
 --   nodes.detail { id } -> one nodes.list entry + { stock, flow = { m10, m60, series },
---                          packagers, generators, gauges, peripherals }   (services/flow.lua)
+--                          packagers, generators, fuel, gauges, peripherals }   (services/flow.lua)
 --   code.manifest -> { version, files = { {path,size,sum}, ... }, bytes }
 --   code.file { path } -> { path, content }   node code, see core/nodefiles.lua
 --

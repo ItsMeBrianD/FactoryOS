@@ -1,7 +1,7 @@
 -- ui/generator_setup.lua
 -- Generator setup on a building computer's terminal (apps/node.lua, key G):
--- one page (ui/menu.lua) with every generator, its state now, and the rules
--- services/generators.lua switches them by.
+-- one page (ui/menu.lua) with every generator, its state now, the rules
+-- services/generators.lua switches them by, and their fuel (services/fuel.lua).
 --
 --   +-------------------------------------------------+
 --   | FactoryOS > Generators                  < Back  |
@@ -9,17 +9,22 @@
 --   | Generator 1                            running  |  Enter: name, relay, mode
 --   | Generator 2                            stopped  |
 --   | Add a generator...                              |
+--   | Fuel                                            |
+--   | Fuel tank 1             62%, 178 B, 45 min left |
+--   | Add a fuel tank...                              |
 --   | Switching                                       |
 --   | Stressometer                      load 62% now  |
 --   | Start another at                      80% load  |
 --   | T:Test                                          |
 --   +-------------------------------------------------+
 --
---   Setup.run(gens, save)   gens: services/generators.lua; save() after each change
+--   Setup.run(gens, fuel, save)   services/generators.lua, services/fuel.lua; save() after each change
 
 local Generators = require("services.generators")
+local Fuel = require("services.fuel")
 local Menu = require("ui.menu")
 local NumberField = require("ui.number_field")
+local util = require("core.util")
 
 local Setup = {}
 
@@ -92,12 +97,12 @@ local function pickRelay(gens, g, use)
     end } } })
 end
 
-local function freeName(list)
+local function freeName(list, kind)
   local used = {}
   for _, g in ipairs(list) do used[g.name] = true end
   local n = 1
-  while used["Generator " .. n] do n = n + 1 end
-  return "Generator " .. n
+  while used[kind .. " " .. n] do n = n + 1 end
+  return kind .. " " .. n
 end
 
 --- One generator: name, relay, mode, place in the order.
@@ -144,6 +149,80 @@ local function edit(gens, g, save)
     buttons = { { label = "Test", key = "t", run = function() test(gens, g.relay, g.name) end } } })
 end
 
+local FUEL_COLOUR = { ok = "lime", low = "orange", reading = "lightGray" }
+
+local function fluidText(r)
+  if not r.fluid then return "empty" end
+  return Fuel.buckets(r.amount) .. " " .. util.prettyName(r.fluid)
+end
+
+--- Pick a tank from what has fluid in it. `t`: the one to change, nil = a new one.
+local function pickTank(fuel, t, use)
+  fuel.looking, fuel.looked = true, false     -- (it reads them; a screen can't wait for tanks)
+  local function rows()
+    local out = {}
+    for _, r in ipairs(fuel.found) do
+      local user
+      for _, other in ipairs(fuel.cfg.tanks) do if other.tank == r.name then user = other end end
+      out[#out + 1] = { text = r.name, detail = fluidText(r) .. (user and ", " .. (user == t and "in use" or user.name) or ""),
+        detailColour = user and colors.lightGray or r.fluid and colors.yellow or colors.gray,
+        run = function()
+          if user and user ~= t then
+            return Menu.message({ title = "Fuel tank", text = r.name .. " is " .. user.name .. " already." })
+          end
+          if not user then use(r) end
+          return Menu.BACK
+        end }
+    end
+    if #out == 0 then
+      local text = fuel.looked and { "No tank found.", "Put a wired modem on the fuel tank, on the same cable as this "
+        .. "computer, and right-click it: it turns red. One modem reads a whole Create Fluid Tank." } or "Looking..."
+      for _, line in ipairs(Menu.wrap(text, (term.getSize()) - 3)) do out[#out + 1] = { text = line } end
+    end
+    return out
+  end
+  local ok, err = pcall(Menu.page, { title = t and t.name or "Add a fuel tank", rows = rows,
+    status = "Pick the one with the fuel", hints = { "Enter: use it", "" } })
+  fuel.looking, fuel.found, fuel.hurry = false, {}, true
+  if not ok then error(err, 0) end
+end
+
+--- One tank: name, block, what counts as full.
+local function editTank(fuel, t, save)
+  local tanks = fuel.cfg.tanks
+  Menu.page({ title = function() return t.name end, status = "Click or Enter: change it", rows = function()
+    local f = fuel:entry(t)
+    return {
+      { text = "Now", detail = Fuel.wordings(f)[1], detailColour = colors[FUEL_COLOUR[f.state] or "red"] },
+      { text = "Fluid", detail = f.fluid and util.prettyName(f.fluid) or "none" },
+      { text = "Name", detail = t.name, run = function()
+        local name = Menu.prompt({ title = t.name, label = "Name", default = t.name })
+        if name then t.name = name save() end
+      end },
+      { text = "Tank", detail = t.tank, run = function()
+        pickTank(fuel, t, function(r)
+          t.tank, t.seen, t.full = r.name, nil, false
+          save()
+        end)
+      end },
+      { text = "Full at", detail = Fuel.buckets(Fuel.full(t)) .. (t.full and "" or " (most seen so far)"), run = function()
+        local n = NumberField.ask({ title = t.name, label = "Full at (buckets)", value = math.floor(Fuel.full(t) / Fuel.BUCKET),
+          min = 0, max = 1000000, bigStep = 8, help = "Create: 8 per tank block. 0: most seen" })
+        if not n then return end
+        t.full = n > 0 and n * Fuel.BUCKET or false
+        if n == 0 then fuel:forgetSeen(t) end
+        fuel.hurry = true
+        save()
+      end },
+      { text = "Remove", colour = colors.lightGray, run = function()
+        for i, other in ipairs(tanks) do if other == t then table.remove(tanks, i) break end end
+        save()
+        return Menu.BACK
+      end },
+    }
+  end })
+end
+
 local function pickGauge(gens, save)
   Menu.page({ title = "Stressometer", status = "Pick the generators' network", rows = function()
     local out = {}
@@ -168,7 +247,7 @@ local function pickGauge(gens, save)
   end })
 end
 
-function Setup.run(gens, save)
+function Setup.run(gens, fuel, save)
   local cfg = gens.cfg
   local function number(text, key, shown, opts)
     return { text = text, detail = shown:format(cfg[key]), run = function()
@@ -187,10 +266,25 @@ function Setup.run(gens, save)
       end
       rows[#rows + 1] = { text = "Add a generator...", colour = colors.lightGray, run = function()
         pickRelay(gens, nil, function(relay)
-          cfg.list[#cfg.list + 1] = { relay = relay, name = freeName(cfg.list), mode = "auto" }
+          cfg.list[#cfg.list + 1] = { relay = relay, name = freeName(cfg.list, "Generator"), mode = "auto" }
           save()
         end)
       end }
+      rows[#rows + 1] = { heading = true, text = "Fuel" }
+      for _, t in ipairs(cfg.tanks) do
+        local f = fuel:entry(t)
+        rows[#rows + 1] = { text = t.name, detail = Fuel.wordings(f)[1], detailColour = colors[FUEL_COLOUR[f.state] or "red"],
+          run = function() editTank(fuel, t, save) end }
+      end
+      rows[#rows + 1] = { text = "Add a fuel tank...", colour = colors.lightGray, run = function()
+        pickTank(fuel, nil, function(r)
+          cfg.tanks[#cfg.tanks + 1] = { tank = r.name, name = freeName(cfg.tanks, "Fuel tank"), full = false }
+          save()
+        end)
+      end }
+      if #cfg.tanks > 0 then
+        rows[#rows + 1] = number("Warn when fuel is under", "fuelWarn", "%d%%", { min = 1, max = 90, bigStep = 10 })
+      end
       rows[#rows + 1] = { heading = true, text = "Switching" }
       local gauge, problem = gens:gauge()
       local r = gauge and gauge:read()

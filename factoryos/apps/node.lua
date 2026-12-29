@@ -10,7 +10,7 @@
 -- Peripherals) adds its MineColonies colony (services/colony_reader.lua).
 --
 -- It can also switch generators on and off by the stress on their network
--- (services/generators.lua), over Redstone Relays.
+-- (services/generators.lua), over Redstone Relays, and watch their fuel tanks (services/fuel.lua).
 --
 -- Installed by the installer disk (installer/disk_startup.lua); settings in
 -- /factoryos/config/node.cfg (name = building name, server = pin main's id).
@@ -36,6 +36,7 @@ local util = require("core.util")
 local Position = require("core.position")
 local Building = require("services.building")
 local ColonyReader = require("services.colony_reader")
+local Fuel = require("services.fuel")
 local Generators = require("services.generators")
 local GeneratorSetup = require("ui.generator_setup")
 local Reset = require("services.reset")
@@ -87,6 +88,8 @@ local generators = Generators.new({
   cfg = config.load("generators", Generators.DEFAULTS),
   gauges = function() return building.gauges end,
 })
+local function saveGenerators() config.save("generators", generators.cfg) end
+local fuel = Fuel.new({ cfg = generators.cfg, save = saveGenerators })
 local colonySent, colonySentAt = 0, 0   -- reader revision main has, and when it got it
 local lastGauges, lastGaugesAt = nil, 0
 local report   -- defined below; the position re-reports when it changes
@@ -145,6 +148,7 @@ function report()
     flow = building:flowPayload(),
     packagers = building.packagers,
     generators = generators:payload(),
+    fuel = fuel:payload(),
   }, function(ok, data)
     if ok then
       lastReport, reportError = os.clock(), nil
@@ -293,6 +297,12 @@ local function drawTerminal()
       gens.problem and colors.red or colors.white)
   end
 
+  local tank = Fuel.worst(fuel:payload())
+  if tank then
+    line(term, "Fuel      ", util.fit(Fuel.wordings(tank), 30) .. (#generators.cfg.tanks > 1 and " (" .. util.truncate(tank.name, 8) .. ")" or ""),
+      (tank.state == "ok" or tank.state == "reading") and colors.white or tank.state == "low" and colors.orange or colors.red)
+  end
+
   if colony.data then
     line(term, "Colony    ", colony.data.error or ("%s, %d requests"):format(colony.data.name,
       colony.data.requestTotal or 0), colony.data.error and colors.orange or colors.white)
@@ -328,7 +338,7 @@ local function drawMonitor()
   end
   NodeStatus.draw(monitor, {
     name = cfg.name, link = link, linkColour = linkColour, flow = flow, restarting = restarting,
-    generators = generators:payload(),
+    generators = generators:payload(), fuel = Fuel.worst(fuel:payload()),
   })
 end
 
@@ -461,7 +471,7 @@ end
 --- G: the generator setup page. Switching goes on while it's open.
 local function generatorSetup()
   editing = true
-  GeneratorSetup.run(generators, function() config.save("generators", generators.cfg) end)
+  GeneratorSetup.run(generators, fuel, saveGenerators)
   editing = false
   report()
   app:invalidate()
@@ -498,6 +508,8 @@ attachDevices()
 -- messages and would otherwise hold up the app loop for 2 s.
 local ran, failure = pcall(parallel.waitForAny, function() app:run() end, terminalUI, function()
   position:loop(Position.EVERY, function(err) log.warn("locate: %s", tostring(err)) end)
+end, function()
+  fuel:loop(function() report() app:invalidate() end)   -- waits for the server too
 end, function()
   -- Colony reads wait for the server too, so they get their own coroutine.
   while true do
