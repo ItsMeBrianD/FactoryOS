@@ -9,10 +9,13 @@
 -- (package_received / package_created events). A Colony Integrator (Advanced
 -- Peripherals) adds its MineColonies colony (services/colony_reader.lua).
 --
+-- It can also switch generators on and off by the stress on their network
+-- (services/generators.lua), over Redstone Relays.
+--
 -- Installed by the installer disk (installer/disk_startup.lua); settings in
 -- /factoryos/config/node.cfg (name = building name, server = pin main's id).
 -- Terminal: N rename the building, C set coordinates (map), L locate now,
--- U check for updates now, Q quit.
+-- G generators, U check for updates now, Q quit.
 -- Position for the factory map (core/position.lua): gps.locate() at start,
 -- every 60 s and on L; without a GPS fix the coordinates typed with C
 -- (node.cfg `pos`) are used. GPS finds the block the modem is mounted on, so
@@ -33,6 +36,8 @@ local util = require("core.util")
 local Position = require("core.position")
 local Building = require("services.building")
 local ColonyReader = require("services.colony_reader")
+local Generators = require("services.generators")
+local GeneratorSetup = require("ui.generator_setup")
 local Reset = require("services.reset")
 local NodeStatus = require("ui.node_status")
 local scale = require("ui.scale")
@@ -78,6 +83,10 @@ local modemName, monitor, monitorName
 local applyScale   -- defined with the devices below
 local building = Building.new({ root = ROOT })
 local colony = ColonyReader.new()
+local generators = Generators.new({
+  cfg = config.load("generators", Generators.DEFAULTS),
+  gauges = function() return building.gauges end,
+})
 local colonySent, colonySentAt = 0, 0   -- reader revision main has, and when it got it
 local lastGauges, lastGaugesAt = nil, 0
 local report   -- defined below; the position re-reports when it changes
@@ -135,6 +144,7 @@ function report()
     stock = building:stockPayload(),
     flow = building:flowPayload(),
     packagers = building.packagers,
+    generators = generators:payload(),
   }, function(ok, data)
     if ok then
       lastReport, reportError = os.clock(), nil
@@ -276,6 +286,13 @@ local function drawTerminal()
   line(term, "Gauges    ", #building.gauges == 0 and "none" or tostring(#building.gauges),
     #building.gauges == 0 and colors.lightGray or colors.white)
 
+  local gens = generators:payload()
+  if gens then
+    line(term, "Generators ", ("%d of %d running"):format(gens.running, gens.total)
+      .. (gens.problem and ", " .. gens.problem or gens.percent and (", load %d%%"):format(gens.percent) or ""),
+      gens.problem and colors.red or colors.white)
+  end
+
   if colony.data then
     line(term, "Colony    ", colony.data.error or ("%s, %d requests"):format(colony.data.name,
       colony.data.requestTotal or 0), colony.data.error and colors.orange or colors.white)
@@ -297,7 +314,7 @@ local function drawTerminal()
 
   term.setCursorPos(1, h)
   term.setTextColor(colors.yellow)
-  term.write(restarting and (restarting .. ", restarting...") or "N rename C coords L locate U update Q quit")
+  term.write(restarting and (restarting .. ", restarting...") or "N name C xyz L locate G generators U update Q quit")
   term.setTextColor(colors.white)
 end
 
@@ -311,6 +328,7 @@ local function drawMonitor()
   end
   NodeStatus.draw(monitor, {
     name = cfg.name, link = link, linkColour = linkColour, flow = flow, restarting = restarting,
+    generators = generators:payload(),
   })
 end
 
@@ -336,6 +354,9 @@ app:every(REPORT_SECONDS, report)
 app:every(GAUGE_SECONDS, sendGauges)
 app:every(GAUGE_SECONDS, sendColony)
 app:every(60, function() building.flow:save() end)
+app:every(1, function()
+  if generators:step() then report() end
+end)
 
 -- Packager events: (attachmentName, package). In = unpacked here, out = packed here.
 app:on("package_received", function(source, pkg)
@@ -437,6 +458,15 @@ local function setCoords()
   app:invalidate()
 end
 
+--- G: the generator setup page. Switching goes on while it's open.
+local function generatorSetup()
+  editing = true
+  GeneratorSetup.run(generators, function() config.save("generators", generators.cfg) end)
+  editing = false
+  report()
+  app:invalidate()
+end
+
 local function terminalLoop()
   while true do
     local _, ch = os.pullEvent("char")
@@ -445,6 +475,7 @@ local function terminalLoop()
     if ch == "n" then rename() end
     if ch == "c" then setCoords() end
     if ch == "l" then Position.requestLocate(); app:invalidate() end
+    if ch == "g" then generatorSetup() end
     if ch == "u" then sync:check(); app:invalidate() end
   end
 end
@@ -465,7 +496,7 @@ app:on("terminate", function() building.flow:save() end)
 attachDevices()
 -- The locate runs in its own coroutine: gps.locate waits for modem
 -- messages and would otherwise hold up the app loop for 2 s.
-parallel.waitForAny(function() app:run() end, terminalUI, function()
+local ran, failure = pcall(parallel.waitForAny, function() app:run() end, terminalUI, function()
   position:loop(Position.EVERY, function(err) log.warn("locate: %s", tostring(err)) end)
 end, function()
   -- Colony reads wait for the server too, so they get their own coroutine.
@@ -479,6 +510,11 @@ end, function()
   end
 end)
 
+generators:stop()   -- whatever ended it: relays would keep generators off
+if not ran and not tostring(failure):find("Terminated", 1, true) then
+  log.error("stopped: %s", tostring(failure))
+  error(failure, 0)
+end
 if monitor then monitor.clear() end
 term.setBackgroundColor(colors.black)
 term.clear()

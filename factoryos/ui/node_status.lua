@@ -8,6 +8,7 @@
 --     name = "Iron Works",
 --     link = { "online, main #1 20ms", "online #1" }, linkColour = colors.lime,
 --     flow = { inPerMin = 3, outPerMin = 1.5 },   -- nil when there's no Packager
+--     generators = { running = 2, total = 4, problem = nil },   -- nil when there are none
 --     restarting = "Updating FactoryOS (abc)",     -- or nil
 --   })
 
@@ -42,6 +43,11 @@ function NodeStatus.lines(state)
       ("in %s  out %s /min"):format(i, o),
       ("in %s out %s"):format(i, o),
     }, colors.white }
+  end
+  local gens = state.generators
+  if gens then
+    lines[#lines + 1] = { { ("%d of %d generators on"):format(gens.running, gens.total),
+      ("generators %d/%d"):format(gens.running, gens.total) }, gens.problem and colors.red or colors.white }
   end
   if state.restarting then
     lines[#lines + 1] = { { state.restarting, "Updating..." }, colors.orange }

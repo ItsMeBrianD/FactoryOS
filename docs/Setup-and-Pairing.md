@@ -76,7 +76,7 @@ A node reports everything it can reach, directly or over a wired modem:
   building packs and unpacks again within 60 s is a loop-back. It is not counted, and it
   is reported as returned.
 
-Node terminal keys: **N** rename, **C** set coordinates, **L** locate now, **U** check
+Node terminal keys: **N** rename, **C** set coordinates, **L** locate now, **G** [generators](Generators), **U** check
 for updates, **Q** quit. Nodes report every 10 s, and gauges every 2 s while they change.
 Main marks a node offline after 35 s with no report. An offline building's gauges keep
 their last reading.

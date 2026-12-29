@@ -79,7 +79,7 @@ straight from the top menu. In editors, Enter is OK and Backspace cancels.
 
 ## Buildings and map
 - Each building shows online state, items in and out per minute, stock and gauges.
-- On a node: **N** rename, **C** set coordinates, **L** locate.
+- On a node: **N** rename, **C** set coordinates, **L** locate, **G** generators.
 - The map shows buildings, GPS hosts and main. A red **x** is an offline building.
 
 ## Troubleshooting

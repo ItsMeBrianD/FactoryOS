@@ -43,6 +43,7 @@ factoryos/
     nodes.lua               building registry + remote gauges
     building.lua            node side: gauges, ticker, packagers
     flow.lua                node side: per-minute in/out buckets
+    generators.lua          node side: switches generators by network stress
     map.lua                 map entities
     block_finder.lua        smart glasses: ores and other blocks from a Geo Scanner
     remotes.lua             pocket remote registry
@@ -71,6 +72,7 @@ factoryos/
     picker.lua  number_field.lua  recipe_grid.lua          editor widgets
     pocket_shell.lua  pocket_menu.lua  pocket_pages.lua    pocket frame, menu, page registry
     miner_setup.lua         miner: setup page, tracks, drill and desk controls
+    generator_setup.lua     node: generator setup page
     hud.lua                 smart glasses: corner display + markers (what to show)
     overlay.lua             smart glasses: sends only changes to the Overlay Module
     glasses_settings.lua    smart glasses: settings on their own screen
