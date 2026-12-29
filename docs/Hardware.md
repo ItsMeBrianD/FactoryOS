@@ -6,6 +6,7 @@
 | **Pocket remote** | Advanced pocket computer (26x20 screen) | Ender (or wireless) modem upgrade | Speaker upgrade |
 | **Building node** | Any computer in a building | Ender or wireless modem | Stressometers / Speedometers, a Stock Ticker, Packagers (in/out counts), a monitor, Redstone Relays on [generators](Generators) |
 | **Miner** | The computer on a tracked Create: Offroad miner | Avionics Controller, Multi-Channel Cable Bus ([Miner](Miner)) | Ender modem (to report to main and get updates) |
+| **Vein miner** | Mining turtle | Diamond pickaxe, fuel, a Portable Storage Interface ([Vein miner](Vein-Miner)) | Geo Scanner, ender modem (the installer needs it once) |
 | **GPS host** | Any computer, at least 4 of them | Ender modem (a wireless modem works within range) | none |
 
 Devices are found automatically (`core/devices.lua`): directly attached or on a wired

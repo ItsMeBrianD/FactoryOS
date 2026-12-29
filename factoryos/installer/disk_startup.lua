@@ -29,11 +29,12 @@ local KEY = auth and auth.load(fs.combine(DISK, "auth.cfg"))
 local LOCAL_KEY = "/" .. fs.combine(DEST, "config/auth.cfg")
 local PROTO = KEY and auth.protocol(KEY.id)
 local HOST = KEY and auth.hostname(KEY.id)
-local APPS = { node = "apps/node.lua", gps = "apps/gps_host.lua", miner = "apps/miner.lua" }   -- core/nodefiles.lua APPS
+local APPS = { node = "apps/node.lua", gps = "apps/gps_host.lua", miner = "apps/miner.lua", vein = "apps/vein.lua" }   -- core/nodefiles.lua APPS
 local STARTUP = {
   node = '-- FactoryOS building node (written by the installer disk).\nshell.run("/factoryos/apps/node.lua")\n',
   gps = '-- FactoryOS GPS host (written by the installer disk).\nshell.run("/factoryos/apps/gps_host.lua")\n',
   miner = '-- FactoryOS miner (written by the installer disk).\nshell.run("/factoryos/apps/miner.lua")\n',
+  vein = '-- FactoryOS vein miner (written by the installer disk).\nshell.run("/factoryos/apps/vein.lua")\n',
 }
 
 local function readFile(path)
@@ -177,6 +178,7 @@ end
 local NAMED = {
   node = { ask = "What is this building called?", default = "Building ", file = "config/node.cfg" },
   miner = { ask = "What is this miner called?", default = "Miner ", file = "config/miner.cfg" },
+  vein = { ask = "What is this vein miner called?", default = "Vein miner ", file = "config/vein.cfg" },
 }
 
 local function loadNamed(role)
@@ -190,7 +192,8 @@ local function askRole(current)
   print("  1  Building node (reports a building to main)")
   print("  2  GPS host (needs an ender/wireless modem)")
   print("  3  Miner (drives a tracked Create: Offroad miner)")
-  local default = current == "gps" and "2" or current == "miner" and "3" or "1"
+  print("  4  Vein miner (a mining turtle)")
+  local default = current == "gps" and "2" or current == "miner" and "3" or (current == "vein" or turtle) and "4" or "1"
   while true do
     write("> ")
     local answer = (read(nil, nil, nil, default) or ""):match("^%s*(.-)%s*$"):lower()
@@ -198,7 +201,12 @@ local function askRole(current)
     if answer == "1" or answer:sub(1, 1) == "b" or answer:sub(1, 1) == "n" then return "node" end
     if answer == "2" or answer:sub(1, 1) == "g" then return "gps" end
     if answer == "3" or answer:sub(1, 1) == "m" then return "miner" end
-    print("Type 1, 2 or 3.")
+    if answer == "4" or answer:sub(1, 1) == "v" then
+      if turtle then return "vein" end
+      print("That needs a mining turtle.")
+    else
+      print("Type 1, 2, 3 or 4.")
+    end
   end
 end
 

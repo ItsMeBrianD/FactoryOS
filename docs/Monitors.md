@@ -8,7 +8,7 @@ Every monitor shows one **page** (`views/pages.lua`):
 | `stock` | Stock | Item grid with pager and sort (count / name). Tap an item for its chart. |
 | `actions` | Actions | Each action with a **Send** / **Make** button and its last result |
 | `health` | Machine health | Gauges worst first, then logistics blocks, then GPS |
-| `miners` | Miners | What each [miner](Miner) is doing. Available once one has reported in. |
+| `miners` | Miners | What each [miner](Miner) and [vein miner](Vein-Miner) is doing. Available once one has reported in. |
 | `buildings` | Buildings | One block per node. Tap one for details. **Map** button. |
 | `map` | Factory map | Only when the map service is loaded |
 | `chart` | Item chart | One item's history pinned to this monitor. Tap an item to pin it, `<` unpins it. Needs `history = true`. |

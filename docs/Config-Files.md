@@ -30,7 +30,9 @@ defaults on first load, and you can edit them in game (`edit /factoryos/config/m
 | `data/flow.dat` | node | Per-minute in/out counts |
 | `logs/latest.log` | main, node, GPS | Log. The pocket uses `logs/pocket.log`, smart glasses `logs/glasses.log`. |
 | `VERSION` | all | Version token. A change triggers a restart. |
-| `ROLE` | node / GPS / miner / pocket | `node`, `gps`, `miner` or `pocket` |
+| `config/vein.cfg` | vein miner | `name`, `server`, `modem`, `ore`, `look`, `range`, `gap`, `keepStone` ([Vein miner](Vein-Miner#settings)) |
+| `data/vein.job`, `vein.map`, `vein.pos` | vein miner | The job, the blocks it knows and where it is, to carry on after a restart |
+| `ROLE` | node / GPS / miner / pocket | `node`, `gps`, `miner`, `vein` or `pocket` |
 | `SYNCED` | node / GPS / miner / pocket | Version last synced from main |
 | `REMOTE` | pocket | Install token, which matches the remote to main's entry |
 | `config/mods.cfg` | main | Optional mods: `advancedperipherals`, `toms_peripherals` = `"auto"` / `true` / `false`; `features` `{ ["ap.chat"] = false }` switches a feature off ([Advanced Peripherals](Advanced-Peripherals)) |

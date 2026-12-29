@@ -26,6 +26,7 @@ wget run https://raw.githubusercontent.com/ItsMeBrianD/FactoryOS/main/install.lu
 - [Install and updates](Updates): the GitHub installer, self-update, rollback and auto-restart
 - [Reset all data](Reset-All-Data): what a reset wipes and what it keeps
 - [Miner](Miner): drive a tracked Create: Offroad miner and keep its tunnels on the block grid
+- [Vein miner](Vein-Miner): a turtle that digs out a whole ore vein and unloads into a contraption
 - [Generators](Generators): switch diesel generators on and off by the stress on their network
 - [Printed guidebook](Guidebook): print the quick reference as an in-game book
 

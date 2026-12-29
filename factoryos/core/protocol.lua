@@ -97,7 +97,7 @@
 --                               source = "gps"|"manual"|"host"|nil}, ... }, main = entity }
 --               x/y/z are nil when the position is unknown
 --
--- Ops for miners (apps/miner.lua; services/miners.lua has the fields):
+-- Ops for miners (apps/miner.lua, apps/vein.lua; services/miners.lua has the fields):
 --   miners.report { name, version, state, hold?, pos?, cargo?, warnings, ... } -> true
 --   miners.list   -> { miners = { report + { id, online, ageSeconds }, ... } }
 --

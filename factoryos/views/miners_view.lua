@@ -20,7 +20,7 @@ local function percent(v) return ("%d%%"):format(math.floor(v * 100 + 0.5)) end
 function MinersView.rows(m, t)
   local rows = {}
   local function add(left, right, colour) rows[#rows + 1] = { left, right, colour } end
-  local busy = m.state == "driving" or m.state == "drilling"
+  local busy = m.state == "driving" or m.state == "drilling" or m.state == "mining" or m.state == "unloading"
   add("State", Miners.stateText(m), not m.online and t.down or m.state == "error" and t.down
     or m.state == "setup" and colors.orange or busy and t.up or t.fg)
   if not m.online and m.ageSeconds then add("Last seen", util.formatAge(m.ageSeconds) .. " ago") end
@@ -38,6 +38,14 @@ function MinersView.rows(m, t)
     if m.waiting then add("Drill", { "waits until it is lined up", "waits" }, colors.orange)
     elseif m.drill > 0 then add("Drill", ("%d rpm"):format(m.drill)) end
     if m.speed then add("Speed", { ("%.1f blocks/s"):format(m.speed), ("%.1f b/s"):format(m.speed) }) end
+    if m.vein then
+      add("Ore mined", util.formatCount(m.vein.mined))
+      add({ "Ore in sight", "In sight" }, util.formatCount(m.vein.left))
+      if m.vein.depot and m.vein.depot.size > 0 then
+        add("Depot", ("%d/%d"):format(m.vein.depot.used, m.vein.depot.size))
+      end
+      if m.vein.fuel then add("Fuel", util.formatCount(m.vein.fuel), m.vein.fuel < 100 and colors.orange or nil) end
+    end
     if m.cargo and (m.cargo.size or 0) > 0 then
       add("Cargo", { ("%s (%d/%d)"):format(percent(m.cargo.used / m.cargo.size), m.cargo.used, m.cargo.size),
         percent(m.cargo.used / m.cargo.size) })
