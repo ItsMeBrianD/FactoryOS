@@ -1,5 +1,5 @@
 -- services/miners.lua
--- Main computer side of miners (apps/miner.lua): their latest report, and
+-- Main computer side of miners (apps/miner.lua, apps/vein.lua): their latest report, and
 -- whether they still send one. Shown on the Miners monitor page, the factory
 -- map, the Buildings menu and smart glasses.
 --
@@ -10,6 +10,9 @@
 --                   fluids = { { name, amount }, ... }, energy?, stress?, pitch?, roll?,
 --                   tracks? = { down, total }, warnings = { { text, level = "warn"|"bad" }, ... } }
 --                 every 2 s while it moves, else every 10 s
+--     Vein mining turtles (apps/vein.lua) send the same with state = "idle"|"placing"|
+--     "searching"|"mining"|"unloading"|"returning"|"waiting"|"error"|"done" and
+--     vein = { kind?, mined, left, depot? = { used, size }, fuel? (nil = unlimited) }.
 --   miners.list   -> { miners = { report + { id, online, ageSeconds }, ... } }   by name
 -- Topic "miners": the same payload, after every report and when one goes quiet.
 --
@@ -66,6 +69,13 @@ function Miners:report(id, r)
     cargo = table_(r.cargo), tracks = table_(r.tracks), fluids = table_(r.fluids) or {},
     warnings = table_(r.warnings) or {},
   } }
+  local v = table_(r.vein)
+  if v then
+    local d = table_(v.depot)
+    m.report.vein = { kind = v.kind and tostring(v.kind) or nil, mined = tonumber(v.mined) or 0,
+      left = tonumber(v.left) or 0, fuel = tonumber(v.fuel),
+      depot = d and tonumber(d.used) and tonumber(d.size) and { used = tonumber(d.used), size = tonumber(d.size) } or nil }
+  end
   local h = table_(r.hold)
   if h and tonumber(h.off) and tonumber(h.angle) then
     m.report.hold = { dir = tostring(h.dir), off = tonumber(h.off), angle = tonumber(h.angle),
@@ -132,12 +142,15 @@ function Miners:count()
 end
 
 local STATES = { setup = "needs setup", error = "stopped by an error", stopped = "standing still",
-  driving = "driving", drilling = "drilling" }
+  driving = "driving", drilling = "drilling",
+  idle = "ready", placing = "setting up", searching = "looking for ore", unloading = "unloading",
+  returning = "coming back", waiting = "waiting", done = "done" }
 
 --- One line about a list() entry: "drilling north", "lining up east".
 function Miners.stateText(m)
   if not m.online then return "offline" end
   local text = STATES[m.state] or tostring(m.state)
+  if m.vein and m.vein.kind and m.vein.kind ~= "any" and m.state == "mining" then text = "mining " .. m.vein.kind end
   if m.hold and not m.hold.lost and (m.state == "driving" or m.state == "drilling") then
     if m.state == "driving" and not m.hold.lined then text = "lining up" end
     text = text .. " " .. m.hold.dir

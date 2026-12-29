@@ -948,7 +948,7 @@ test("every remote app finds all its modules in the node file set", function()
   for role, app in pairs(nodefiles.APPS) do assert(have[app], role) end
 end)
 
-test("installer: a miner gets its name, startup and code", function()
+local function install(role, answers, app)
   local files = { ["startup.lua"] = 'shell.run("/borehud/router")', ["disk/auth.cfg"] = "x" }
   fs = ioFs(files)
   local key = { id = "f1", name = "Fac", secret = "s" }
@@ -978,17 +978,28 @@ test("installer: a miner gets its name, startup and code", function()
   os.setComputerLabel = function(l) label = l end
   term.isColour = function() return true end
   shell = { getRunningProgram = function() return "disk/startup.lua" end, run = function(p) ran = p end }
-  W.answers = { "y", "3", "Mole" }
+  W.answers = answers
   local ok, err = pcall(assert(loadfile("factoryos/installer/disk_startup.lua")))
   print = realPrint
   assert(ok, err)
   eq(label, "Mole")
-  eq(ran, "/factoryos/apps/miner.lua")
-  eq(files["factoryos/ROLE"], "miner\n")
-  assert(files["startup.lua"]:find("apps/miner.lua"))
-  eq(textutils.unserialize(files["factoryos/config/miner.cfg"]).name, "Mole")
+  eq(ran, "/factoryos/" .. app)
+  eq(files["factoryos/ROLE"], role .. "\n")
+  assert(files["startup.lua"]:find(app, 1, true))
+  eq(textutils.unserialize(files["factoryos/config/" .. role .. ".cfg"]).name, "Mole")
   assert(files["factoryos/services/tunnel_hold.lua"])
   package.loaded["core.auth"] = nil
+end
+
+test("installer: a miner gets its name, startup and code", function()
+  install("miner", { "y", "3", "Mole" }, "apps/miner.lua")
+end)
+
+test("installer: a vein miner only on a turtle", function()
+  turtle = {}
+  install("vein", { "y", "4", "Mole" }, "apps/vein.lua")
+  turtle = nil
+  install("miner", { "y", "4", "3", "Mole" }, "apps/miner.lua")
 end)
 
 test("main leaves a miner's computer in its disk drive alone", function()

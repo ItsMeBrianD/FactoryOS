@@ -19,6 +19,7 @@
 - [Advanced Peripherals](Advanced-Peripherals)
 - [MineColonies](MineColonies)
 - [Miner](Miner)
+- [Vein miner](Vein-Miner)
 - [Generators](Generators)
 
 **Reference**

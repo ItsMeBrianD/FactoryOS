@@ -40,7 +40,7 @@ Ender modems reach the whole world, so each factory keeps its own network:
    alone. An installer disk left in the drive is refreshed whenever main's version or
    key changes. You can also (re)write a disk from **I Installer disk**.
 2. Put the disk in a drive next to a fresh computer that has a modem and turn it on. It
-   asks: **building node** (plus the building's name), **GPS host** or **miner** (plus its name, see [Miner](Miner)). It copies the key,
+   asks: **building node** (plus the building's name), **GPS host** **miner** (plus its name, see [Miner](Miner)) or, on a turtle, **vein miner** (see [Vein miner](Vein-Miner)). It copies the key,
    finds main, downloads the node file set (`core/nodefiles.lua`) over the modem,
    checks every file and starts. If main doesn't answer, press R to retry. Nothing is
    written until every file arrived.
