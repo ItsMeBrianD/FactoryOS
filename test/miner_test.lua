@@ -539,6 +539,107 @@ test("clutch: one in front of the tracks is left alone, and can't drive a track"
   eq(Drive.new({ cfg = config({ controllers = { left = { clutch = "clutch" }, right = { clutch = "clutch" } } }) }):status().missing, "tracks")
 end)
 
+--- A drill on an Analog Transmission. cog: the engine turns its cogwheel. As in the mod: slower
+--- towards the cogwheel, faster towards the shaft, and it lets go over 256 rpm. cuts: see clutchWorld.
+local function transmissionWorld(names, cog, cuts)
+  gearWorld(64)
+  W.gone.gD, W.gears.gD = true, nil
+  W.input, W.signal, W.calls = 64, {}, 0
+  local function drill(name)
+    local s = W.signal[name]
+    if s == 15 then return 0 end
+    local ratio = s == 0 and 1 or 1 - (s + 1) / 16
+    local v = cog and W.input / ratio or W.input * ratio
+    return v <= 256 and v or 0
+  end
+  local function update()
+    W.drill = 0
+    for name in pairs(W.signal) do W.drill = math.max(W.drill, drill(name)) end
+    if cuts then W.gears.gL.input, W.gears.gR.input = W.drill, W.drill end
+  end
+  W.update, W.speed = update, drill
+  for _, name in ipairs(names) do
+    W.signal[name] = 0
+    local function engine() return -W.input end
+    local function output() return drill(name) end
+    W.extra[name] = { type = "analog_transmission",
+      getSpeed = cog and output or engine, getOutputSpeed = cog and engine or output,
+      setSignal = function(n)
+        assert(n >= 0 and n <= 15 and n == math.floor(n), "signal")
+        W.signal[name], W.calls = n, W.calls + 1
+        update()
+      end,
+      releaseSignal = function() W.released = true W.extra[name].setSignal(0) end }
+  end
+  update()
+end
+
+test("transmission: setup finds it and which side the engine is on; the speed can be set", function()
+  for _, case in ipairs({ { cog = true, full = 256, asked = 100, get = 93.1 }, { cog = false, full = 64, asked = 30, get = 28 } }) do
+    transmissionWorld({ "gbox" }, case.cog)
+    console()
+    W.answers = { "", "l", "y", "r", "y", "d" }
+    local cfg = config({ controllers = {} })
+    eq(Setup.tracks(cfg), true)
+    eq(cfg.controllers.drill.transmission, "gbox") eq(cfg.controllers.drill.cog, case.cog) eq(cfg.controllers.drill.rpm, 64)
+    eq(W.signal.gbox, 15, "off after setup")
+    W.chan, W.calls = { [DRILL] = 15 }, 0
+    run(6, cfg, function() W.onTick = function() assert(W.drill <= 256) end end)
+    eq(W.last.drill, case.full) eq(W.last.state, "drilling")
+    assert(W.calls <= 18, "only set when it changes: " .. W.calls)
+    W.answers = { tostring(case.asked), "" }
+    eq(Setup.drill(cfg), true)
+    print = realPrint
+    eq(cfg.drillRpm, case.asked)
+    local seen
+    run(6, cfg, function() W.onTick = function() if W.drill > 0 then seen = W.drill end end end)
+    assert(math.abs(seen - case.get) < 0.1, "runs at " .. tostring(seen))
+    W.onTick = nil
+  end
+end)
+
+test("transmission: follows the engine's speed, and stops when one goes missing", function()
+  transmissionWorld({ "gbox", "gbox2" }, true)
+  console()
+  W.answers = { "", "l", "y", "r", "y", "d", "d" }
+  local cfg = config({ controllers = {} })
+  eq(Setup.tracks(cfg), true)
+  print = realPrint
+  eq(cfg.controllers.drill2.transmission, "gbox2")
+  eq(W.signal.gbox, 15) eq(W.signal.gbox2, 15)
+  W.chan = { [DRILL] = 15 }
+  local from = W.t
+  W.onTick = function()
+    local t = W.t - from
+    if t > 4.5 and t < 5 then eq(W.speed("gbox"), 256) eq(W.speed("gbox2"), 256) end
+    if t > 5 and W.input == 64 then W.input = 128 W.update() end   -- 256 / 128: another ratio
+    if t > 5.5 and t < 6 then eq(W.speed("gbox"), 256) end
+    if t > 6 then W.gone.gbox = true end
+    if t > 7 then eq(W.signal.gbox2, 15) assert(W.drive.error:find("gbox"), "says so") end
+    if t > 7.9 then W.gone.gbox = nil end
+  end
+  run(8, cfg)
+end)
+
+test("transmission: one in front of the tracks is left alone, and an engine that's off is noticed", function()
+  transmissionWorld({ "gbox" }, false, true)
+  console()
+  W.answers = { "", "l", "y", "r", "y" }
+  local cfg = config({ controllers = {} })
+  eq(Setup.tracks(cfg), true)
+  eq(cfg.controllers.drill, nil) eq(W.signal.gbox, 0) eq(W.released, true)
+  assert(table.concat(W.log, " "):find("gbox cuts off", 1, true))
+  transmissionWorld({ "gbox" }, true)
+  W.input = 0
+  console()
+  W.answers = { "", "l", "y", "r", "y" }
+  cfg = config({ controllers = {} })
+  eq(Setup.tracks(cfg), true)
+  print = realPrint
+  eq(cfg.controllers.drill, nil) eq(W.released, true)
+  assert(table.concat(W.log, " "):find("No rotation reaches gbox", 1, true))
+end)
+
 test("setup: says what is wrong with a gearshift", function()
   local function problems(answer, prepare)
     gearWorld(64)

@@ -1,10 +1,11 @@
 -- ui/miner_setup.lua
--- Setup screens on a miner's own terminal (apps/miner.lua). Both change `cfg`
+-- Setup screens on a miner's own terminal (apps/miner.lua). They change `cfg`
 -- (config/miner.cfg) and return true when there is something to save.
 --
 --   Setup.tracks(cfg)     finds what can turn the tracks (services/miner_motors.lua),
 --                         spins each for a moment and asks what moved: left
 --                         track, right track or drill (there can be more drills)
+--   Setup.drill(cfg)      asks for the drill speed
 --   Setup.controls(cfg)   asks for each control in turn and finds the cable bus
 --                         channel that moved, so nobody has to type channels
 --
@@ -57,8 +58,8 @@ end
 function Setup.tracks(cfg)
   heading("Tracks and drill")
   if #Motors.find(Motors.CONTROLLER) + #Motors.find(Motors.GEARSHIFT) + #Motors.find(Motors.CLUTCH)
-    + #Motors.find(Motors.INVERTED_CLUTCH) == 0 then
-    return finish(false, "No Rotation Speed Controller, Directional Gearshift or Clutch found. "
+    + #Motors.find(Motors.INVERTED_CLUTCH) + #Motors.find(Motors.TRANSMISSION) == 0 then
+    return finish(false, "No Rotation Speed Controller, Directional Gearshift, Clutch or Analog Transmission found. "
       .. "Put an Avionics Controller against this computer.")
   end
   print("Start the engine and keep clear: the miner")
@@ -101,8 +102,8 @@ function Setup.tracks(cfg)
       local question = track and "Did that track pull forward? [y/n] "
         or "Did it turn the right way? [y/n] "
       if found[part] then say(colors.orange, "Replaces " .. Motors.block(found[part])) end
-      -- A clutch can't reverse, so there is nothing to ask.
-      if not spec.clutch then spec.invert = ask(question, "yn") == "n" end
+      -- These can't reverse, so there is nothing to ask.
+      if not (spec.clutch or spec.transmission) then spec.invert = ask(question, "yn") == "n" end
       found[part] = spec
     else
       Motors.restore(spec, before)
@@ -114,6 +115,36 @@ function Setup.tracks(cfg)
   cfg.controllers = found
   cfg.forward = false      -- may push the other way now: measured again
   return finish(true, found.drill and "Saved." or "Saved, without a drill.")
+end
+
+---------------------------------------------------------------------------
+-- Drill speed
+---------------------------------------------------------------------------
+
+function Setup.drill(cfg)
+  heading("Drill speed")
+  local spec = cfg.controllers.drill
+  if not spec then return finish(false, "There is no drill yet. T finds it.") end
+  if spec.gearshift or spec.clutch then
+    return finish(false, "This drill only goes on and off, at the engine's speed. An Analog Transmission or a Rotation Speed Controller can change it.")
+  end
+  if spec.transmission then
+    local input = Motors.new(spec, cfg.maxRpm):top() or 0
+    local list = {}
+    for _, v in pairs(Motors.speeds(spec, input)) do
+      if v <= cfg.maxRpm + 0.01 then list[#list + 1] = math.floor(v + 0.5) end
+    end
+    table.sort(list)
+    print("The transmission can do these speeds (rpm):")
+    say(colors.lightGray, table.concat(list, " "))
+    if not spec.cog then print("For more than that, let the engine turn its cogwheel and put the drill on its shaft.") end
+  end
+  print("Faster digs faster, but takes more stress.")
+  write(("Drill speed, 1 to %d [%d]: "):format(cfg.maxRpm, cfg.drillRpm))
+  local rpm = tonumber(read())
+  if not rpm then return finish(false, "Nothing was changed.") end
+  cfg.drillRpm = math.max(1, math.min(cfg.maxRpm, math.floor(rpm + 0.5)))
+  return finish(true, ("Saved: %d rpm."):format(cfg.drillRpm))
 end
 
 ---------------------------------------------------------------------------

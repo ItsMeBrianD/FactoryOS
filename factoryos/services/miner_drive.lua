@@ -2,7 +2,7 @@
 -- Drives a tracked miner (apps/miner.lua): turns the driver's controls
 -- (services/miner_controls.lua) into speeds for the two tracks (skid steering)
 -- and the drill (services/miner_motors.lua: speed controllers, gearshifts
--- with track brakes, a clutch), with tunnel hold (services/tunnel_hold.lua). It needs
+-- with track brakes, clutches, transmissions), with tunnel hold (services/tunnel_hold.lua). It needs
 -- nothing from main or the network.
 --
 -- They keep turning when the computer stops, so every
@@ -31,7 +31,7 @@ Drive.DEFAULTS = {
   drive = 64,           -- track rpm at full throttle
   turn = 48,            -- track rpm added / taken away at full steering
   maxRpm = 256,
-  drillRpm = 256,
+  drillRpm = 256,       -- (a transmission takes its nearest speed below it)
   drillRamp = 64,       -- rpm per second while the drill spins up
   forward = false,      -- which way the tracks push (0/90/180/270), measured by driving
   hold = {},            -- tunnel hold settings, see Hold.DEFAULTS
