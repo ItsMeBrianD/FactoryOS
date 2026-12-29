@@ -10,6 +10,7 @@ local util = require("core.util")
 local List = require("ui.list")
 
 local POLL_SECONDS = 5
+local GENERATOR = { running = "up", stopped = "muted", ["no power"] = "warn", ["relay missing"] = "down" }
 
 local BuildingsTab = {}
 BuildingsTab.__index = BuildingsTab
@@ -101,6 +102,15 @@ function BuildingsTab:rebuild()
           rows[#rows + 1] = { key = "out:" .. e.name, text = util.prettyName(e.name),
             right = rate(e.outCount / minutes), colour = "warn" }
         end
+      end
+    end
+    local gens = d.generators
+    if gens then
+      rows[#rows + 1] = { header = true, label = ("Generators %d/%d on"):format(gens.running or 0, gens.total or 0) }
+      if gens.problem then rows[#rows + 1] = { key = "genproblem", text = gens.problem, colour = "down" } end
+      for i, g in ipairs(gens.list) do
+        rows[#rows + 1] = { key = "gen:" .. i, text = g.name or "?", right = g.state,
+          colour = GENERATOR[g.state] or "muted" }
       end
     end
     if #(d.gauges or {}) > 0 then

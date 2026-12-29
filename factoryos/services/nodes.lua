@@ -8,7 +8,7 @@
 --
 -- Ops:
 --   nodes.report { name, version, uptime, peripherals = { {name,type}, ... },
---                  gauges?, stock?, flow?, packagers?,
+--                  gauges?, stock?, flow?, packagers?, generators?,
 --                  pos? = {x,y,z}, posSource? = "gps"|"manual"|"none" }
 --                -> { reportSeconds, resetToken? }
 --                pos is the building's map position (core/position.lua); "none"
@@ -18,7 +18,7 @@
 --   nodes.colony { colony = payload|false }  MineColonies data from a Colony
 --                Integrator there (services/colony_reader.lua); false = none
 --   nodes.list   -> { nodes = { summary, ... } }   sorted by name
---   nodes.detail { id } -> summary + { stock, flow, packagers, gauges,
+--   nodes.detail { id } -> summary + { stock, flow, packagers, generators, gauges,
 --                          peripherals }
 -- A summary is { id, name, online, version, ageSeconds, uptime, kinds, total,
 -- inPerMin, outPerMin, packagers, gauges, health = "ok"|"warn"|"bad"|nil,
@@ -110,6 +110,8 @@ function Nodes:report(id, args)
   node.stock = type(args.stock) == "table" and args.stock or nil
   node.flow = type(args.flow) == "table" and args.flow or nil
   node.packagers = type(args.packagers) == "table" and args.packagers or {}
+  node.generators = type(args.generators) == "table" and type(args.generators.list) == "table"
+    and args.generators or nil
   local moved = self:setPos(node, args)
   if kind == "joined" or kind == "renamed" or moved then self:save() end
   if kind then self:emit(kind, node) end
@@ -273,6 +275,7 @@ function Nodes:detail(id)
   out.stock = node.stock
   out.flow = node.flow
   out.packagers = node.packagers or {}
+  out.generators = node.generators
   out.peripherals = node.peripherals or {}
   out.gauges = {}
   for periph, g in pairs(node.gauges or {}) do

@@ -188,7 +188,7 @@ return {
       "  stock and gauges.",
       "- On a node: N rename, C",
       "  set coordinates, L",
-      "  locate.",
+      "  locate, G generators.",
       "- The map shows",
       "  buildings, GPS hosts",
       "  and main. A red x is an",

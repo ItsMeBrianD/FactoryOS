@@ -327,6 +327,27 @@ function sections.gauges(s, d, x, y, w, rows)
   return used
 end
 
+local GENERATOR = { running = "up", stopped = "muted", ["no power"] = "warn", ["relay missing"] = "down" }
+
+function sections.generators(s, d, x, y, w, rows)
+  local gens = d.generators
+  if not gens or rows < 2 then return 0 end
+  local t = s.theme
+  local count = ("%d of %d on"):format(gens.running or 0, gens.total or 0)
+  local load = gens.problem or gens.percent and ("load %d%%"):format(gens.percent)
+  s:text(x, y, Screen.fit(load and { "Generators: " .. count .. ", " .. load, ("%d/%d on, %s"):format(gens.running or 0, gens.total or 0, load), count }
+    or { "Generators: " .. count, count }, w), gens.problem and t.down or t.muted)
+  local used = 1
+  for _, g in ipairs(gens.list) do
+    if used >= rows then break end
+    local state = util.truncate(g.state or "?", math.max(2, w - 8))
+    s:text(x, y + used, util.padRight(g.name or "?", w - #state - 1), t.fg)
+    s:textRight(x + w - 1, y + used, state, themeColour(t, GENERATOR[g.state] or "muted"))
+    used = used + 1
+  end
+  return used
+end
+
 --- Draw `list` of section names top to bottom in a column; stops when out of rows.
 local function column(s, d, list, x, y, w, bottom, opts)
   for _, name in ipairs(list) do
@@ -377,12 +398,12 @@ function BuildingsView:drawDetail(s)
     local y = column(s, d, { "noPackager", "inList" }, 2, top, lw, s.h - 2, { listRows = listRows - 1 })
     column(s, d, { "outList" }, 2, y + 1, lw, s.h - 2, { listRows = listRows - 1 })
     sections.destinations(s, d, 2, s.h - 1, lw, 1)
-    column(s, d, { "lastHour", "stock", "gauges" }, rx, top, rw, s.h)
+    column(s, d, { "lastHour", "generators", "stock", "gauges" }, rx, top, rw, s.h)
   else
     -- One column, most useful first; whatever doesn't fit is left out.
     local rows = s.h - top + 1
     local listRows = math.max(1, math.floor((rows - 2) / 4))
-    column(s, d, { "noPackager", "inList", "outList", "gauges", "lastHour", "stock" },
+    column(s, d, { "noPackager", "inList", "outList", "generators", "gauges", "lastHour", "stock" },
       2, top, s.w - 2, s.h, { listRows = listRows })
   end
 end
