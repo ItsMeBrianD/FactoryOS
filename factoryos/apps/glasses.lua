@@ -2,7 +2,8 @@
 -- FactoryOS on Advanced Peripherals smart glasses (Overlay Module + ender
 -- modem): markers over buildings in trouble and a corner display with
 -- problems, low stock, orders and a miner close by. With a Geo Scanner they also show ores
--- and other blocks (services/block_finder.lua). Read-only: it never changes the factory.
+-- and other blocks (services/block_finder.lua) and ore-rich chunks
+-- (services/prospector.lua). Read-only: it never changes the factory.
 --
 -- Installed, paired and updated like a pocket remote (core/pocketfiles.lua:
 -- same file set; /startup.lua picks this app on glasses).
@@ -26,6 +27,8 @@ local hud = require("ui.hud")
 local Settings = require("ui.glasses_settings")
 local BlockFinder = require("services.block_finder")
 local FinderPage = require("ui.glasses_finder")
+local Prospector = require("services.prospector")
+local ProspectPage = require("ui.glasses_prospect")
 local theme = require("ui.theme")
 local util = require("core.util")
 
@@ -49,6 +52,8 @@ end
 
 local DRAW_SECONDS = 0.25
 local POLL_SECONDS = 5
+local SCAN_SECONDS = 2.5       -- between Geo Scanner scans of any kind (the mod: 2)
+local SAVE_SECONDS = 30        -- between saves of the chunk counts
 local KEEP_SECONDS = 30        -- keep showing the last data this long without main
 
 local defaults = util.copy(hud.DEFAULTS)
@@ -70,21 +75,26 @@ local canvas, overlayModule, drawError
 local lastOnline
 local finder = BlockFinder.new()
 local finding = false          -- looking for blocks right now
-local page = "settings"        -- or "finder"
+local prospects = config.load("prospects", {})
+local prospector = Prospector.new(prospects)
+local prospecting = false      -- counting ores per chunk right now
+local page = "settings"        -- or a key of `pages`
 local message                  -- update notice on the bottom line
 
-local finderPage
+local pages = {}               -- pages opened from the settings
 local settings = Settings.new({
   cfg = cfg, save = save,
   dimension = function() return view.dimension end,
   open = function(name)
     page = name
-    finderPage:open()
+    pages[name]:open()
   end,
 })
-finderPage = FinderPage.new({
-  cfg = cfg.finder, finder = finder, save = save,
-  back = function() page = "settings" end,
+local function back() page = "settings" end
+pages.finder = FinderPage.new({ cfg = cfg.finder, finder = finder, save = save, back = back })
+pages.prospect = ProspectPage.new({
+  cfg = cfg.prospect, finder = cfg.finder, prospector = prospector, save = save, back = back,
+  eye = function() return overlayModule and glasses.eye(overlayModule) end,
 })
 
 ---------------------------------------------------------------------------
@@ -162,6 +172,7 @@ local function drawOverlay()
     eye = eye, dimension = view.dimension, w = w, h = h,
     finder = finding and eye and { finds = finder:nearest(eye), error = finder.error,
       several = #finder.active > 1 } or nil,
+    prospect = prospecting and eye and prospector:view(eye, cfg.prospect) or nil,
   }, buildings))
   err = not ok and tostring(err) or nil
   if err ~= drawError then
@@ -184,11 +195,14 @@ local function watchWearer()
   end
 end
 
--- Looks for the finder's blocks; its own coroutine too, because scans wait.
+-- Looks for the finder's blocks and counts ores per chunk; its own coroutine
+-- too, because scans wait. The mod allows one scan of either kind per 2 s, so
+-- when both are due they take turns.
 -- With the finder page open it also scans once to know what's around for the
 -- search, even when nothing is switched on.
-local function findBlocks()
+local function scanLoop()
   local dimension
+  local lastScan, lastKind, lastSave = -math.huge, nil, os.clock()
   while true do
     local scanner = overlayModule and glasses.scanner()
     local targets = scanner and view.worn and BlockFinder.active(cfg.finder, view.dimension) or {}
@@ -198,16 +212,35 @@ local function findBlocks()
     end
     finder:look(targets, tonumber(cfg.finder.distance))
     finding = #targets > 0
+    prospector:enter(view.worn and view.dimension or nil)
+    prospecting = scanner ~= nil and scanner.chunkAnalyze ~= nil and view.worn == true
+      and view.dimension ~= nil and Prospector.active(cfg.prospect)
     local eye = scanner and glasses.eye(overlayModule)
     if eye then finder:forget(eye) end
+    local now = os.clock()
+    local ready = eye and now - lastScan >= SCAN_SECONDS
     -- Hidden with the hotkey: no scans, but keep what was found.
-    if eye and ((finding and cfg.show) or page == "finder") and finder:due(eye, os.clock()) then
+    local findDue = ready and ((finding and cfg.show) or page == "finder") and finder:due(eye, now)
+    local countDue = ready and prospecting and (cfg.show or page == "prospect") and prospector:due(eye, now)
+    if countDue and not (findDue and lastKind == "count") then
+      local had = prospector.error
+      prospector:scan(scanner, function() return overlayModule and glasses.eye(overlayModule) end,
+        function() return glasses.wearer().dimension end, now)
+      lastScan, lastKind = os.clock(), "count"
+      if page == "prospect" then app:invalidate() end
+      if prospector.error and prospector.error ~= had then log.warn("geo scanner: %s", prospector.error) end
+    elseif findDue then
       local module, had = overlayModule, finder.error
-      finder:scan(scanner, function() return glasses.eye(module) end, os.clock())
+      finder:scan(scanner, function() return glasses.eye(module) end, now)
+      lastScan, lastKind = os.clock(), "find"
       -- Went through a portal meanwhile: those finds are somewhere else.
       if view.worn and glasses.wearer().dimension ~= dimension then finder:clear() end
       if page == "finder" then app:invalidate() end   -- more to search
       if finder.error and finder.error ~= had then log.warn("geo scanner: %s", finder.error) end
+    end
+    if prospector.changed and now - lastSave >= SAVE_SECONDS then
+      prospector.changed, lastSave = false, now
+      config.save("prospects", prospects)
     end
     sleep(0.5)
   end
@@ -231,10 +264,10 @@ app:setRenderer(function()
   screen:frame(function(s)
     s:header("FactoryOS", "glasses")
     local text, colour = statusLine()
-    if page == "finder" then
-      finderPage:draw(s)
+    if pages[page] then
+      pages[page]:draw(s)
       if not message then
-        if glasses.scanner() then text, colour = finderPage:hint(), theme.muted
+        if glasses.scanner() then text, colour = pages[page]:hint(), theme.muted
         else text, colour = "Add a Geo Scanner to the glasses", theme.down end
       end
     else
@@ -252,18 +285,18 @@ end
 app:on("mouse_click", function(_, x, y)
   local id = screen:hitTest(x, y)
   if not id then return end
-  if page == "finder" then finderPage:touch(id) else settings:change(id) end
+  if pages[page] then pages[page]:touch(id) else settings:change(id) end
   refresh()
 end)
 app:on("mouse_scroll", function(by)
-  (page == "finder" and finderPage or settings):move(by)
+  (pages[page] or settings):move(by)
   app:invalidate()
 end)
 app:on("char", function(ch)
-  if page == "finder" then finderPage:char(ch) app:invalidate() end
+  if pages[page] then pages[page]:char(ch) app:invalidate() end
 end)
 app:on("key", function(code, held)
-  if page == "finder" then finderPage:key(code, held)
+  if pages[page] then pages[page]:key(code, held)
   elseif code == keys.up then settings:move(-1)
   elseif code == keys.down then settings:move(1)
   elseif code == keys.enter then settings:change(settings.selected) end
@@ -307,7 +340,7 @@ end)
 
 log.info("glasses starting (#%d)", os.getComputerID())
 attach()
-parallel.waitForAny(function() app:run() end, watchWearer, findBlocks)
+parallel.waitForAny(function() app:run() end, watchWearer, scanLoop)
 
 if canvas then canvas:reset() end
 term.setBackgroundColor(colors.black)
