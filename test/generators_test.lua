@@ -33,16 +33,17 @@ local function capacity()
 end
 
 local function world(o)
-  W = { t = 0, load = 0, other = 0, gen = { 1000, 1000, 1000, 1000 }, signal = {}, gone = {}, switches = 0 }
+  W = { t = 0, load = 0, other = 0, gen = { 1000, 1000, 1000, 1000 }, signal = {}, sides = {}, gone = {}, switches = 0 }
   for k, v in pairs(o or {}) do W[k] = v end
   parts = { [GAUGE] = { type = "Create_Stressometer",
     getStress = function() return capacity() > 0 and W.load or 0 end,   -- no rotation, no load to see
     getStressCapacity = capacity } }
   for i = 1, #W.gen + (W.spare or 0) do
     parts[relayName(i)] = { type = "redstone_relay",
-      getOutput = function() return W.signal[i] == true end,
+      getOutput = function(side) if side == "front" then return W.signal[i] == true end return W.sides[i .. side] == true end,
       setOutput = function(side, v)
         assert(type(v) == "boolean")
+        if side ~= "front" then W.sides[i .. side] = v return end
         if (W.signal[i] or false) ~= v then W.switches = W.switches + 1 end
         W.signal[i] = v
       end }
@@ -238,6 +239,18 @@ test("always on, always off, a missing relay, and relays that aren't ours", func
   eq(gens:payload().list[3].state, "relay missing") eq(on(), "-2-4")
   W.gone = {}
   gens:stop() eq(on(), "-234", "all but the one that's always off")
+end)
+
+test("only the front gives a signal; what other sides still give is taken off", function()
+  world({ load = 100, spare = 1 })
+  for _, side in ipairs({ "top", "bottom", "left", "right", "back" }) do W.sides["2" .. side], W.sides["5" .. side] = true, true end
+  W.signal[2] = true
+  local gens = make()
+  run(gens, 1)
+  for k, v in pairs(W.sides) do assert(not v or k:sub(1, 1) == "5", k) end
+  eq(W.sides["5left"], true, "not our relay") eq(on(), "1-34", "still stopped")
+  run(gens, 300) eq(on(), "1---")
+  for k, v in pairs(W.sides) do assert(not v or k:sub(1, 1) == "5", k) end
 end)
 
 test("a restart takes over the relays as they are", function()

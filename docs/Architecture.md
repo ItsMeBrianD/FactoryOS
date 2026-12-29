@@ -11,6 +11,7 @@ factoryos/
     pocket_update.lua       pocket recovery: re-fetch code from main
     node.lua                building node
     gps_host.lua            GPS host
+    vein.lua                vein mining turtle: screen, reports to main
     miner.lua               tracked miner: drives it, reports to main
   core/
     app.lua                 event loop: on(event), every(s), after(s), invalidate
@@ -52,6 +53,9 @@ factoryos/
     provision.lua           installer floppies + pocket installs
     codeserver.lua          serves code.manifest / code.file
     miners.lua              main: miners and their reports
+    vein_miner.lua          vein miner: the job, depot, digging, restarts
+    vein_map.lua            vein miner: known blocks, what may be dug, where next, ways
+    vein_body.lua           vein miner: moves the turtle and keeps track of where it is
     miner_drive.lua         miner: controls -> track and drill speeds
     miner_motors.lua        miner: speed controllers, gearshifts with track brakes, clutch, transmission
     miner_controls.lua      miner: cable bus inputs
@@ -73,6 +77,7 @@ factoryos/
     action_editor.lua  alert_editor.lua  health_editor.lua  gps_editor.lua
     picker.lua  number_field.lua  recipe_grid.lua          editor widgets
     pocket_shell.lua  pocket_menu.lua  pocket_pages.lua    pocket frame, menu, page registry
+    vein_setup.lua          vein miner: setup page
     miner_setup.lua         miner: setup page, tracks, drill and desk controls
     generator_setup.lua     node: generator setup page
     hud.lua                 smart glasses: corner display + markers (what to show)

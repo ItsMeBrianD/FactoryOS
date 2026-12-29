@@ -7,9 +7,13 @@ The switching works in game. The fuel tanks haven't been tried there yet. How th
 Create Diesel Generators 1.3.16, CC: Tweaked and Create 6.0.10.
 
 ## What to build
-1. A **Redstone Relay** (CC: Tweaked) touching each generator. A full redstone signal stops a
-   diesel engine and no signal lets it run. The relay sends the signal on all its sides, so it
-   may touch only **its own** generator. Leave a block between generators where you can.
+1. A **Redstone Relay** (CC: Tweaked) for each generator, with its **front against the
+   generator**. A full redstone signal stops a diesel engine and no signal lets it run. Only the
+   front gives the signal, so the relay's other sides may touch other generators. When you place
+   a relay, its front points away from you: stand so that you look toward the generator. The
+   front can't point up or down, so put the relay beside the generator, not on top.
+   Normal and modular diesel engines may stand side by side. **Huge** engines pass the signal on
+   to an engine that touches them, so leave a block between those.
 2. A **Stressometer** on the shafts the generators share.
 3. A **wired modem** on every relay, on the Stressometer and on the building computer, joined
    by networking cable. Right-click the modems on the relays and the Stressometer: they turn red.
@@ -54,6 +58,7 @@ minute to show up and isn't there while the tank fills.
 The fuel level doesn't change which generators run.
 
 ## When something is wrong
+- **A generator never stops:** the front of its relay isn't against it. Check with **T**.
 - **no power:** it was started but added nothing, most likely because it has no fuel. It stays
   on and the next one is started.
 - **relay missing:** the relay or its cable is gone. That generator can't be switched.

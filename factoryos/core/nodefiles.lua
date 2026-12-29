@@ -8,15 +8,16 @@
 --   core/nodesync.lua         (node downloads the ones that changed)
 --
 -- The same files serve every remote role: building nodes (apps/node.lua), GPS
--- hosts (apps/gps_host.lua) and miners (apps/miner.lua); /factoryos/ROLE says
--- which one a computer is.
+-- hosts (apps/gps_host.lua), miners (apps/miner.lua) and vein mining turtles
+-- (apps/vein.lua); /factoryos/ROLE says which one a computer is.
 -- Paths are relative to the FactoryOS root (/factoryos). Add a file here when
 -- one of those apps starts requiring a new module.
 
 local nodefiles = {}
 
 --- Entry program for each remote role (installer/disk_startup.lua mirrors this).
-nodefiles.APPS = { node = "apps/node.lua", gps = "apps/gps_host.lua", miner = "apps/miner.lua" }
+nodefiles.APPS = { node = "apps/node.lua", gps = "apps/gps_host.lua", miner = "apps/miner.lua",
+  vein = "apps/vein.lua" }
 
 nodefiles.FILES = {
   "adapters/colony_integrator.lua",
@@ -25,6 +26,7 @@ nodefiles.FILES = {
   "apps/gps_host.lua",
   "apps/miner.lua",
   "apps/node.lua",
+  "apps/vein.lua",
   "core/app.lua",
   "core/auth.lua",
   "core/config.lua",
@@ -51,15 +53,20 @@ nodefiles.FILES = {
   "services/stock.lua",
   "services/suspension.lua",
   "services/tunnel_hold.lua",
+  "services/vein_body.lua",
+  "services/vein_map.lua",
+  "services/vein_miner.lua",
   "ui/generator_setup.lua",
   "ui/menu.lua",
   "ui/miner_setup.lua",
   "ui/node_status.lua",
   "ui/number_field.lua",
+  "ui/picker.lua",
   "ui/scale.lua",
+  "ui/vein_setup.lua",
 }
 
-nodefiles.ROLE_FILE = "ROLE"      -- <root>/ROLE holds "node" (building), "gps" (GPS host) or "miner"
+nodefiles.ROLE_FILE = "ROLE"      -- <root>/ROLE holds "node" (building), "gps" (GPS host), "miner" or "vein"
 nodefiles.SYNCED_FILE = "SYNCED"  -- version a node last synced from main
 
 --- Adler-32 of a string (pure arithmetic, no bit library needed).

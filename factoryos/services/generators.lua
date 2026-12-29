@@ -2,8 +2,9 @@
 -- Switches generators on and off by the stress on their network, on a building
 -- node (apps/node.lua). Made for Create Diesel Generators: a full redstone
 -- signal stops an engine, no signal lets it run (with the mod's analog speed
--- control on or off). Each generator has a Redstone Relay (CC: Tweaked)
--- touching it, on the building computer's wired network.
+-- control on or off). Each generator has a Redstone Relay (CC: Tweaked) with
+-- its front against it, on the building computer's wired network. Only the front
+-- gives the signal: the other sides may touch generators next to it.
 --
 -- Rules, checked every second:
 --   * load at or over `startPercent` of capacity for a few seconds: start the
@@ -47,7 +48,8 @@ Generators.SETTLE_SECONDS = 3   -- after switching, before the capacity is read
 Generators.BLIND_SECONDS = 5    -- without a reading before everything runs
 Generators.GAP = 5              -- stopPercent stays this far under startPercent
 
-local SIDES = { "top", "bottom", "left", "right", "front", "back" }
+local FRONT = "front"
+local OTHERS = { "top", "bottom", "left", "right", "back" }
 local LEAST = 0.5               -- SU that count as power
 
 function Generators.new(opts)
@@ -57,6 +59,7 @@ function Generators.new(opts)
     clock = opts.clock or os.clock,
     adds = {},      -- relay -> measured SU
     dead = {},      -- relay -> true: added nothing when it was last switched
+    cleared = {},   -- relay -> true: nothing left on its other sides
     on = {},        -- relay -> true | false, nil = the relay is missing
   }, Generators)
 end
@@ -81,22 +84,28 @@ end
 --- Is the generator at this relay allowed to run? nil when the relay is gone.
 function Generators.running(relay)
   if not peripheral.isPresent(relay) then return nil end
-  local ok, signal = pcall(peripheral.call, relay, "getOutput", "top")
+  local ok, signal = pcall(peripheral.call, relay, "getOutput", FRONT)
   if not ok or signal == nil then return nil end
   return not signal
 end
 
---- Every side gets the signal, so it doesn't matter which one touches it.
-function Generators.switch(relay, run)
+local function output(relay, side, on)
   if not peripheral.isPresent(relay) then return false end
-  for _, side in ipairs(SIDES) do
-    local ok, err = pcall(peripheral.call, relay, "setOutput", side, not run)
-    if not ok then
-      log.warn("generators: %s: %s", relay, tostring(err))
-      return false
-    end
+  local ok, err = pcall(peripheral.call, relay, "setOutput", side, on)
+  if not ok then log.warn("generators: %s: %s", relay, tostring(err)) end
+  return ok
+end
+
+function Generators.switch(relay, run) return output(relay, FRONT, not run) end
+
+--- Take the signal off the other sides, once for each relay: relays keep it, and
+--- FactoryOS used to give it on every side.
+function Generators:clear(relay)
+  if self.cleared[relay] then return end
+  for _, side in ipairs(OTHERS) do
+    if not output(relay, side, false) then return end
   end
-  return true
+  self.cleared[relay] = true
 end
 
 ---------------------------------------------------------------------------
@@ -202,6 +211,7 @@ function Generators:decide()
   local seen = self:readLoad()
 
   for _, g in ipairs(cfg.list) do
+    self:clear(g.relay)
     self.on[g.relay] = Generators.running(g.relay)
     if g.mode ~= "auto" and self.on[g.relay] == (g.mode == "off") then
       self:set(g, g.mode == "on", "set by hand")
