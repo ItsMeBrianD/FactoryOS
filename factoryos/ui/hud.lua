@@ -1,7 +1,7 @@
 -- ui/hud.lua
 -- What the smart glasses show (apps/glasses.lua): the corner display and the
 -- markers over buildings in trouble, plus blocks found with a Geo Scanner
--- (services/block_finder.lua). Turns main's answers into overlay items
+-- (services/block_finder.lua) and ore-rich chunks (services/prospector.lua). Turns main's answers into overlay items
 -- (ui/overlay.lua); does no networking and no drawing itself.
 --
 -- data: { map = map.list, health = health.list, alerts = alerts.list,
@@ -11,6 +11,7 @@
 local util = require("core.util")
 local Miners = require("services.miners")
 local BlockFinder = require("services.block_finder")
+local Prospector = require("services.prospector")
 
 local atan2 = math.atan2 or math.atan   -- newer Lua: atan takes both
 
@@ -25,6 +26,7 @@ hud.DEFAULTS = {
   markerDelay = 6,            -- seconds a machine problem lasts before it's marked
   dimension = "minecraft:overworld",   -- where the factory is
   finder = BlockFinder.defaults(),   -- needs a Geo Scanner in the glasses
+  prospect = Prospector.defaults(),  -- needs one too
   corner = "top-left",        -- see hud.CORNERS
   textSize = 1,
   background = true,
@@ -362,16 +364,63 @@ function hud.finderLines(finder, cfg)
   return out
 end
 
+local MAX_CHUNK_SIGNS = 3
+local CHUNK_SIGN_RANGE = 96   -- blocks
+
+local function amount(r) return ("%s: %d"):format(r.target.label, r.n) end
+
+--- Signs in the middle of rich chunks close by, at eye level. prospect: see
+--- hud.items().
+function hud.chunkSigns(prospect, cfg, eye)
+  local items = {}
+  if not cfg.prospect.marks then return items end
+  for i = 1, math.min(MAX_CHUNK_SIGNS, #prospect.near) do
+    local c = prospect.near[i]
+    if c.distance > CHUNK_SIGN_RANGE then break end
+    local key, r = c.x .. "," .. c.z, c.rich[1]
+    local f = facing(c.x, eye.y, c.z, eye, cfg.markerSize)
+    items[#items + 1] = sign("rich" .. key, amount(r), BlockFinder.colour(cfg.finder, r.target).rgb,
+      c.x, eye.y, c.z, f, 1)
+    items[#items + 1] = sign("richfar" .. key, ("rich chunk - %dm"):format(math.floor(c.distance + 0.5)), C.text,
+      c.x, eye.y, c.z, f, 0)
+  end
+  return items
+end
+
+--- The corner display's lines about the chunk the wearer is in: silent unless
+--- it is rich, or there's too little to compare with yet.
+function hud.prospectLines(prospect, cfg)
+  if prospect.error then
+    return { { text = util.truncate("Geo Scanner: " .. prospect.error, MAX_CHARS), colour = C.warn } }
+  elseif prospect.learning > 0 then
+    return { { text = ("Prospecting: %d/%d chunks"):format(Prospector.LEARN - prospect.learning, Prospector.LEARN),
+      colour = C.muted } }
+  end
+  local lines, out = {}, {}
+  for i, r in ipairs(prospect.here) do
+    lines[i] = { colour = BlockFinder.colour(cfg.finder, r.target).rgb,
+      text = util.truncate(("Rich chunk! %s, %.1fx usual"):format(amount(r), r.times), MAX_CHARS) }
+  end
+  section(out, lines, math.max(1, tonumber(cfg.maxLines) or 4))
+  return out
+end
+
 --- Everything to draw right now. view: { eye, dimension, w, h, finder =
 --- { finds (BlockFinder:nearest), error, several (looking for more than one
---- kind) } while looking for blocks }
+--- kind) } while looking for blocks, prospect = Prospector:view() while prospecting }
 function hud.items(data, cfg, view, buildings)
   if not cfg.show then return {} end
   local lines = view.finder and hud.finderLines(view.finder, cfg) or {}
+  for _, l in ipairs(view.prospect and hud.prospectLines(view.prospect, cfg) or {}) do
+    if not lines[1] or lines[1].text ~= l.text then lines[#lines + 1] = l end   -- same scanner error
+  end
   for _, l in ipairs(hud.lines(data, cfg, view.eye)) do lines[#lines + 1] = l end
   local items = hud.panel(lines, cfg, view.w, view.h)
   if view.finder and view.eye then
     for _, item in ipairs(hud.finds(view.finder, cfg, view.eye)) do items[#items + 1] = item end
+  end
+  if view.prospect and view.eye then
+    for _, item in ipairs(hud.chunkSigns(view.prospect, cfg, view.eye)) do items[#items + 1] = item end
   end
   if cfg.markers and data.online and view.eye and view.dimension == cfg.dimension then
     for _, item in ipairs(hud.markers(buildings, cfg, view.eye)) do items[#items + 1] = item end

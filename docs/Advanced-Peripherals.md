@@ -55,6 +55,20 @@ or GPS. On the glasses' own screen, open **Block finder**:
 - Finds you passed stay marked within that distance until you change dimension, and
   disappear once dug out.
 
+**Prospecting:** with the same **Geo Scanner**, the glasses count the ores in every chunk
+(16 x 16 blocks, bedrock to sky) you walk or ride through. After 10 chunks they know what is
+usual and tell you when you are in a chunk that is rich in an ore you picked. A sign marks
+rich chunks within 96 blocks. Open **Prospecting** on the glasses' own screen:
+
+- Tap an ore to switch it on or off. Iron, copper, zinc and diamond start switched on.
+- Each ore shows how much this chunk has, and what is usual (**here/usual**). Select one to
+  see where the best chunk so far is.
+- **Rich from** sets how much counts as rich: 1.5x, 2x, 3x or 4x the usual amount.
+- **Signs over rich chunks** hides the signs and keeps the line in the corner.
+
+The count doesn't say where in the chunk the ore is. Switch the ore on in **Block finder**
+too, and it glows once you dig within 16 blocks of it.
+
 - Needs Advanced Peripherals **0.8.2a or newer** (older versions draw differently).
 - Machine problems are marked after 6 s (`markerDelay`), offline buildings at once.
   Warnings (high stress) show in the corner, and get a marker only with **Warnings too**.
@@ -62,6 +76,10 @@ or GPS. On the glasses' own screen, open **Block finder**:
   factory and tap **Factory is in**.
 - Finder: the glasses scan again after you walk 6 blocks, or every 5 s next to a find. If
   the server allows a smaller range, or charges fuel for 16, they use the free 8 blocks.
+- Prospecting: a chunk is counted when you enter it and every 30 s while you stay. The
+  scanner allows one scan per 2 s, shared with the finder, so moving very fast skips chunks.
+  What is usual is kept per dimension in `config/prospects.cfg` on the glasses; delete it
+  to start over.
 - They only read from main. Code, pairing and updates work as for a pocket remote, and
   they are listed under **P** Remotes.
 

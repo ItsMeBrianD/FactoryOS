@@ -480,6 +480,151 @@ test("finder page: colours, glow, search and going back", function()
 end)
 
 ---------------------------------------------------------------------------
+-- Prospecting
+---------------------------------------------------------------------------
+
+local Prospector = require("services.prospector")
+local ProspectPage = require("ui.glasses_prospect")
+local OVER = "minecraft:overworld"
+
+-- chunkAnalyze like the mod: names and counts for the chunk at the wearer.
+local function newCounter(world, where)
+  local s = { counts = 0 }
+  s.chunkAnalyze = function()
+    s.counts = s.counts + 1
+    local e = where()
+    local out = world[math.floor(e.x / 16) .. "," .. math.floor(e.z / 16)] or { ["minecraft:iron_ore"] = 100 }
+    if s.after then s.after() end
+    return out
+  end
+  return s
+end
+
+-- Walks along x through chunks from .. to.
+local function survey(p, world, from, to)
+  local eye
+  local s = newCounter(world, function() return eye end)
+  for x = from, to do
+    eye = { x = x * 16 + 3, y = 70, z = 5 }
+    assert(p:due(eye, x * 100))
+    assert(p:scan(s, function() return eye end, function() return OVER end, x * 100))
+  end
+  return eye, s
+end
+
+test("prospecting: the same ore whatever stone or mod it is in", function()
+  for name, ore in pairs({ ["minecraft:deepslate_iron_ore"] = "iron", ["minecraft:nether_quartz_ore"] = "quartz",
+    ["create:zinc_ore"] = "zinc", ["minecraft:ancient_debris"] = "debris", ["x:end_stone_ore"] = "stone",
+    ["ae2:certus_quartz_ore"] = "certus_quartz", ["x:end_stone_tin_ore"] = "tin" }) do
+    eq(Prospector.oreOf(name), ore, name)
+  end
+  eq(Prospector.target("iron").label, "Iron ore")
+  eq(Prospector.target("certus_quartz").label, "Certus Quartz ore")
+end)
+
+test("prospecting: rich means well above usual, once enough chunks are counted", function()
+  local cfg, saved = Prospector.defaults(), {}
+  local p = Prospector.new(saved)
+  p:enter(OVER)
+  local world = { ["-3,0"] = { ["minecraft:iron_ore"] = 400, ["minecraft:deepslate_iron_ore"] = 200,
+    ["minecraft:coal_ore"] = 900, ["minecraft:diamond_ore"] = 2 } }
+  local eye = survey(p, world, -3, 5)
+  eq(p:learning(), 1)
+  eq(#p:view(eye, cfg).near, 0, "too early to tell")
+  eye = survey(p, world, 6, 6)
+  local v = p:view(eye, cfg)
+  eq(v.learning, 0) eq(#v.here, 0) eq(#v.near, 1)
+  eq(v.near[1].x, -40) eq(v.near[1].z, 8)
+  eq(#v.near[1].rich, 1, "coal is off, 2 diamonds are too few")
+  eq(v.near[1].rich[1].n, 600)
+  near(v.near[1].rich[1].times, 4)
+  v = p:view({ x = -40, y = 70, z = 8 }, cfg)
+  eq(v.here[1].target.key, "iron") eq(#v.near, 0)
+  cfg.times = 5
+  eq(#p:view(eye, cfg).near, 0)
+  eq(p:best("iron").n, 600) eq(p:best("iron").x, -40)
+
+  -- Mined out: no longer the best, and the average doesn't move.
+  world["-3,0"] = { ["minecraft:iron_ore"] = 10 }
+  local back = { x = -45, y = 70, z = 5 }
+  local s = newCounter(world, function() return back end)
+  p:scan(s, function() return back end, function() return OVER end, 5000)
+  near(p:usual("iron"), 150)
+  eq(p:best("iron").n, 100)
+  -- Glasses off and on, a portal and back, a restart in the same chunk.
+  p:enter(nil) p:enter("minecraft:the_nether") p:enter(OVER)
+  p:scan(s, function() return back end, function() return OVER end, 6000)
+  eq(saved[OVER].chunks, 10)
+  p = Prospector.new(saved) p:enter(OVER)
+  p:scan(s, function() return back end, function() return OVER end, 10)
+  eq(saved[OVER].chunks, 10)
+end)
+
+test("prospecting: counts again only when that can tell something new", function()
+  local p = Prospector.new({})
+  local eye = { x = 15, y = 70, z = -1 }
+  local function where() return eye end
+  local function dim() return OVER end
+  eq(p:due(eye, 0), false, "dimension unknown")
+  p:enter(OVER)
+  local s = newCounter({}, where)
+  eq(p:scan(s, where, dim, 0), true)
+  eq(p:due(eye, 10), false) eq(p:due({ x = 16, y = 70, z = -1 }, 10), true) eq(p:due(eye, 31), true)
+  s.after = function() eye = { x = 17, y = 70, z = -1 } end
+  eye = { x = 15, y = 70, z = 40 }
+  eq(p:scan(s, where, dim, 40), false, "crossed a border")
+  s.after = nil
+  eq(p:scan(s, where, function() return "minecraft:the_nether" end, 50), false, "went through a portal")
+  eq(p:stats().chunks, 1)
+  eq(p:scan({ chunkAnalyze = function() return nil, "scanBlocks is on cooldown" end }, where, dim, 60), false)
+  eq(p.error, nil)
+  p:scan({ chunkAnalyze = function() error("disabled") end }, where, dim, 60)
+  assert(p.error:find("disabled"))
+end)
+
+test("prospecting: quiet unless there is something to say", function()
+  local cfg = settings()
+  local p = Prospector.new({}) p:enter(OVER)
+  local world = { ["2,0"] = { ["minecraft:iron_ore"] = 600 }, ["12,0"] = { ["create:zinc_ore"] = 50 } }
+  local eye = survey(p, world, 0, 4)
+  eq(texts(hud.prospectLines(p:view(eye, cfg.prospect), cfg)), "Prospecting: 5/10 chunks")
+  eye = survey(p, world, 5, 12)
+  local function drawn(e)
+    local out = {}
+    for _, i in ipairs(hud.items({ online = false }, cfg,
+        { eye = e, dimension = OVER, prospect = p:view(e, cfg.prospect) }, {})) do
+      if i.type == "Text" then out[#out + 1] = i.props.content end
+    end
+    return table.concat(out, "|")
+  end
+  eq(drawn(eye), "Rich chunk! Zinc ore: 50, 13.0x usual|No link to main")
+  eq(drawn({ x = 72, y = 40, z = 8 }), "No link to main|Iron ore: 600|rich chunk - 32m")
+  cfg.prospect.marks = false
+  eq(drawn({ x = 72, y = 40, z = 8 }), "No link to main")
+end)
+
+test("prospecting page: ores, how rich, and where the best chunk is", function()
+  local cfg, saves, back = Prospector.defaults(), 0, 0
+  local p = Prospector.new({}) p:enter(OVER)
+  local page = ProspectPage.new({ cfg = cfg, finder = BlockFinder.defaults(), prospector = p,
+    eye = function() end, save = function() saves = saves + 1 end, back = function() back = back + 1 end })
+  page:open()
+  eq(page:hint(), "Walk through 10 more chunks")
+  survey(p, { ["3,0"] = { ["mekanism:tin_ore"] = 70 } }, 0, 3)
+  page:key("down") page:key("right")
+  eq(cfg.times, 3)
+  page:key("left") page:key("left") page:key("left")
+  eq(cfg.times, 4, "wraps around")
+  local rows = page:rows()
+  eq(rows[#rows].target.label, "Tin ore", "an ore seen here joins the list")
+  page:touch({ index = #rows })
+  eq(cfg.ores.tin, true)
+  eq(page:hint(), "Best chunk: 70 at x 56, z 8")
+  eq(saves, 5)
+  page:key("backspace", true) eq(back, 0) page:key("backspace") eq(back, 1)
+end)
+
+---------------------------------------------------------------------------
 -- Overlay
 ---------------------------------------------------------------------------
 
@@ -541,7 +686,7 @@ test("remotes get the glasses app and everything it needs", function()
   end
   for _, p in ipairs({ "apps/glasses.lua", "apps/pocket.lua", "adapters/glasses.lua", "ui/hud.lua",
       "ui/overlay.lua", "ui/glasses_settings.lua", "services/block_finder.lua",
-      "ui/glasses_finder.lua" }) do assert(have[p], p) end
+      "ui/glasses_finder.lua", "services/prospector.lua", "ui/glasses_prospect.lua" }) do assert(have[p], p) end
 end)
 
 test("startup picks the app for the computer it runs on", function()
@@ -573,6 +718,15 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
   fsMock.combine = function(a, b) return ((a .. "/" .. b):gsub("//+", "/")) end
   fs = fsMock
   shell = { getRunningProgram = function() return "factoryos/apps/glasses.lua" end }
+  local lastScan, tooSoon = -10, 0
+  local function cooldown(fn) return function(...)
+    if clock - lastScan < 2 then tooSoon = tooSoon + 1 return nil, "scanBlocks is on cooldown" end
+    lastScan = clock
+    return fn(...)
+  end end
+  local counter = newCounter({ ["20,0"] = { ["minecraft:iron_ore"] = 500 } }, function() return { x = m.eye[1], z = m.eye[3] } end)
+  scanner.scanBlocks = cooldown(scanner.scanBlocks)
+  scanner.chunkAnalyze = cooldown(counter.chunkAnalyze)
   smartglasses = { isEquipped = function() return worn end,
     getOwner = function() return { dimension = dimension } end }
   local modules = { ["advancedperipherals:overlay"] = m }
@@ -624,15 +778,15 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
     function client:onMessage() end
     return client
   end
-  local cfgStore
+  local cfgStore, savedProspects
   local mocks = {
     ["core.net"] = { Client = NetMock },
     ["core.devices"] = { find = function() return {}, "top" end },
     ["core.auth"] = { init = function() return {} end },
     ["core.log"] = { init = function() end, info = function() end, warn = function() end,
       error = function(f, ...) printed[#printed + 1] = f:format(...) end },
-    ["core.config"] = { init = function() end, load = function(_, d) cfgStore = d d.debris = true return d end,
-      save = function(_, d) saved = d end },
+    ["core.config"] = { init = function() end, load = function(name, d) if name == "prospects" then return d end cfgStore = d d.debris = true return d end,
+      save = function(name, d) if name == "prospects" then savedProspects = d else saved = d end end },
     ["core.updater"] = { CHECK_SECONDS = 10, NOTICE_SECONDS = 3, new = function() return { check = function() end } end },
     ["core.pocketlink"] = { new = function() return { tick = function() end } end },
   }
@@ -694,8 +848,8 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
   assert(m.texts(true)["3 problems, 1 low"], "shown again")
 
   eq(saved.debris, nil, "old setting moved")
-  -- Row 4 is "Corner display": tapping it moves the panel.
-  send("mouse_click", 1, 5, 4)
+  -- Row 5 is "Corner display": tapping it moves the panel.
+  send("mouse_click", 1, 5, 5)
   eq(cfgStore.corner, "top-right")
   run(1)
   assert(m.texts(true)["3 problems, 1 low"].props.x > 240, "moved right")
@@ -740,7 +894,28 @@ test("app: connects, draws, hides on the hotkey, survives taking the glasses off
   if os.getenv("SHOW") then for i = 1, 13 do print(rows[i]) end end
   send("mouse_click", 1, 2, 2)
   run(1)
-  assert(rows[2]:find("Block finder") and rows[3]:find("Show overlay"), rows[2])
+  assert(rows[2]:find("Block finder") and rows[3]:find("Prospecting") and rows[4]:find("Show overlay"), rows[2])
+
+  -- Riding along: every chunk gets counted while the finder keeps looking.
+  local scans = scanner.scans
+  for cx = 11, 20 do
+    m.eye = { cx * 16 + 8, 65, 8 }
+    run(8)
+  end
+  assert(scanner.scans > scans, "the finder still gets its turn")
+  assert(m.texts(true)["Rich chunk! Iron ore: 500, 3.7x usual"], "rich chunk line")
+  assert(savedProspects[OVER].chunks >= 11, "kept for next time")
+  send("mouse_click", 1, 5, 3)
+  run(1)
+  for _ = 1, 7 do send("key", "down", false) end
+  run(1)
+  if os.getenv("SHOW") then for i = 1, 13 do print(rows[i]) end end
+  assert(rows[10]:find("Iron ore%s+500/136%s+on"), rows[10])
+  assert(rows[13]:find("Best chunk: 500 at x 328, z 8"), rows[13])
+  send("mouse_click", 1, 2, 2)
+  m.eye = { 0, 65, 0 }
+  run(6)
+  eq(tooSoon, 0, "scans never collide")
 
   client.state = "searching"
   run(35)

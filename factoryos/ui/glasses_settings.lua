@@ -12,6 +12,7 @@ local SIZES = { 0.5, 0.75, 1, 1.25, 1.5, 2 }
 -- key in glasses.cfg, label, values to step through (nil = on / off)
 Settings.ROWS = {
   { key = "finder", label = "Block finder", page = "finder" },   -- ui/glasses_finder.lua
+  { key = "prospect", label = "Prospecting", page = "prospect" },   -- ui/glasses_prospect.lua
   { key = "show", label = "Show overlay" },
   { key = "corner", label = "Corner display", values = hud.CORNERS },
   { key = "status", label = "  Status line" },

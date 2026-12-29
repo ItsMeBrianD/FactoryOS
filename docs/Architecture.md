@@ -46,6 +46,7 @@ factoryos/
     generators.lua          node side: switches generators by network stress
     map.lua                 map entities
     block_finder.lua        smart glasses: ores and other blocks from a Geo Scanner
+    prospector.lua          smart glasses: ore-rich chunks (counts per chunk)
     remotes.lua             pocket remote registry
     provision.lua           installer floppies + pocket installs
     codeserver.lua          serves code.manifest / code.file
@@ -77,6 +78,7 @@ factoryos/
     overlay.lua             smart glasses: sends only changes to the Overlay Module
     glasses_settings.lua    smart glasses: settings on their own screen
     glasses_finder.lua      smart glasses: block finder page (what to look for, colors, glow)
+    glasses_prospect.lua    smart glasses: prospecting page (which ores, how rich)
   views/
     pages.lua               registers the monitor pages
     stock_view  actions_view  health_view  buildings_view  map_view  miners_view  chart_view  system_view
