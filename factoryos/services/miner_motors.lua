@@ -169,31 +169,34 @@ function Motors:set(rpm, fine)
 end
 
 ---------------------------------------------------------------------------
--- Finding out what belongs together (ui/miner_setup.lua)
+-- Finding out what a part is (ui/miner_setup.lua)
 ---------------------------------------------------------------------------
 
 local SETTLE = 0.3   -- seconds for a change to get through to the cogwheels
+local NO_ROTATION = "No rotation reaches %s. Is the engine on, and not overstressed?"
+local OLD = "%s can't be set. Create: Avionics 0.8.2 or newer is needed."
 
---- Specs for every speed controller, directional gearshift, transmission and clutch the
---- computer can reach, and a list of texts about those that can't be used. Each
---- gearshift turns for a moment, to see which track runs on it. Needs the
---- engine on. Leaves all but the speed controllers at a stop.
-function Motors.discover()
-  local specs, problems = {}, {}
-  local function problem(text, ...) problems[#problems + 1] = text:format(...) end
-  local gearshifts, cogs = {}, Motors.find(Motors.COGWHEEL)
-  for _, g in ipairs(Motors.find(Motors.GEARSHIFT)) do
-    if send(g, "setMode", "stop") then gearshifts[#gearshifts + 1] = g
-    else problem("%s can't be set. Create: Avionics 0.8.2 or newer is needed.", g) end
+--- Everything that could turn a track or a drill, without moving anything:
+--- { { name =, kind = Motors.GEARSHIFT, ... } }, tracks' parts first.
+function Motors.list()
+  local out = {}
+  for _, kind in ipairs({ Motors.GEARSHIFT, Motors.CONTROLLER, Motors.TRANSMISSION, Motors.CLUTCH, Motors.INVERTED_CLUTCH }) do
+    for _, name in ipairs(Motors.find(kind)) do out[#out + 1] = { name = name, kind = kind } end
   end
-  if #gearshifts > 0 then
-    for _, c in ipairs(cogs) do send(c, "setBrake", 0) end
-    sleep(SETTLE)
-  end
+  return out
+end
+
+-- Which track runs on this gearshift: turns it for a moment.
+local function probeGearshift(g)
+  if not send(g, "setMode", "stop") then return nil, OLD:format(g) end
+  local cogs = Motors.find(Motors.COGWHEEL)
+  for _, c in ipairs(cogs) do send(c, "setBrake", 0) end
+  sleep(SETTLE)
+  local input = speedOf(g)
+  if input == 0 then return nil, NO_ROTATION:format(g) end
   local idle = {}
   for _, c in ipairs(cogs) do idle[c] = speedOf(c) == 0 end
-
-  -- Cogwheels in a track that turn now and didn't with every gearshift at a stop.
+  -- Cogwheels in a track that turn now and didn't with the gearshift at a stop.
   local function moving()
     local out = {}
     for _, c in ipairs(cogs) do
@@ -204,75 +207,65 @@ function Motors.discover()
     end
     return out
   end
-
-  for _, g in ipairs(gearshifts) do
-    local input = speedOf(g)
-    if input == 0 then
-      problem("No rotation reaches %s. Is the engine on, and not overstressed?", g)
-      Motors.restore({ gearshift = g })
-    else
-      local brake, shared
-      local ok, err = pcall(function()
-        send(g, "setMode", "forward")
-        sleep(SETTLE)
-        brake = moving()[1]
-        if brake then
-          -- A brake stops its whole track: what still turns is another one.
-          send(brake, "setBrake", Motors.STEPS)
-          sleep(SETTLE)
-          shared = #moving() > 0
-        end
-      end)
-      send(g, "setMode", "stop")   -- also after Ctrl+T
-      if not ok then error(err, 0) end
-      if brake then send(brake, "setBrake", 0) end
+  local brake, shared
+  local ok, err = pcall(function()
+    send(g, "setMode", "forward")
+    sleep(SETTLE)
+    brake = moving()[1]
+    if brake then
+      -- A brake stops its whole track: what still turns is another one.
+      send(brake, "setBrake", Motors.STEPS)
       sleep(SETTLE)
-      if shared then
-        problem("%s turns more than one track. Each track needs its own Directional Gearshift.", g)
-        Motors.restore({ gearshift = g })
-      else
-        specs[#specs + 1] = { gearshift = g, brake = brake, rpm = input }
-      end
+      shared = #moving() > 0
     end
+  end)
+  send(g, "setMode", "stop")   -- also after Ctrl+T
+  if not ok then error(err, 0) end
+  if brake then send(brake, "setBrake", 0) end
+  sleep(SETTLE)
+  if shared then
+    return nil, ("%s turns more than one track. Each track needs its own Directional Gearshift."):format(g)
   end
-  for _, name in ipairs(Motors.find(Motors.CONTROLLER)) do specs[#specs + 1] = { name = name } end
+  return { gearshift = g, brake = brake, rpm = input }
+end
 
-  for _, c in ipairs(Motors.find(Motors.INVERTED_CLUTCH)) do
-    problem("%s only follows redstone. Use Create's own Clutch instead of an inverted one.", c)
+--- The spec of one part of Motors.list(), or nil and what's wrong with it.
+--- May move it for a moment, needs the engine on for all but speed
+--- controllers, and leaves it at a stop. The other parts should stand still;
+--- brakes are let go. bound: specs that are in use.
+function Motors.probe(part, bound)
+  local name = part.name
+  if part.kind == Motors.CONTROLLER then return { name = name } end
+  if part.kind == Motors.GEARSHIFT then return probeGearshift(name) end
+  if part.kind == Motors.INVERTED_CLUTCH then
+    return nil, ("%s only follows redstone. Use Create's own Clutch instead of an inverted one."):format(name)
   end
+  local spec, method, stopped = { transmission = name }, "setSignal", 15
+  if part.kind == Motors.CLUTCH then spec, method, stopped = { clutch = name }, "setEngaged", false end
 
-  -- These last: one in front of the other parts would cut them off. `spec` is
-  -- added when it can be stopped and nothing else stops with it.
-  local function add(spec, method, stopped)
-    local name, fed = Motors.block(spec), {}
-    for _, other in ipairs(specs) do
+  -- In front of other parts it would cut them off: they have to keep turning.
+  local fed, seen = {}, { [name] = true }
+  local function note(other)
+    local block = Motors.block(other)
+    if block and not seen[block] then
+      seen[block] = true
       if inputOf(other) > 0 then fed[#fed + 1] = other end
     end
-    if not send(name, method, stopped) then
-      return problem("%s can't be set. Create: Avionics 0.8.2 or newer is needed.", name)
-    end
-    sleep(SETTLE)
-    -- With a transmission at a stop, only the side the engine turns still moves.
-    if spec.transmission then spec.cog = speedOf(name) == 0 end
-    spec.rpm = inputOf(spec)
-    local cuts
-    for _, other in ipairs(fed) do cuts = cuts or inputOf(other) == 0 end
-    if cuts then
-      problem("%s cuts off the other parts too, so it's left alone.", name)
-    elseif spec.rpm == 0 then
-      problem("No rotation reaches %s. Is the engine on, and not overstressed?", name)
-    else
-      specs[#specs + 1] = spec
-      return
-    end
-    Motors.restore(spec)
-    sleep(SETTLE)
   end
-  for _, t in ipairs(Motors.find(Motors.TRANSMISSION)) do
-    add({ transmission = t }, "setSignal", 15)
+  for _, other in pairs(bound or {}) do note(other) end
+  for _, g in ipairs(Motors.find(Motors.GEARSHIFT)) do note({ gearshift = g }) end
+  for _, c in ipairs(Motors.find(Motors.CONTROLLER)) do note({ name = c }) end
+
+  if not send(name, method, stopped) then return nil, OLD:format(name) end
+  sleep(SETTLE)
+  -- With a transmission at a stop, only the side the engine turns still moves.
+  if spec.transmission then spec.cog = speedOf(name) == 0 end
+  spec.rpm = inputOf(spec)
+  for _, other in ipairs(fed) do
+    if inputOf(other) == 0 then return nil, ("%s cuts off the other parts too, so it can't be used."):format(name) end
   end
-  for _, c in ipairs(Motors.find(Motors.CLUTCH)) do add({ clutch = c }, "setEngaged", false) end
-  return specs, problems
+  if spec.rpm == 0 then return nil, NO_ROTATION:format(name) end
+  return spec
 end
 
 --- What a part does now, for Motors.restore: only a speed controller keeps a

@@ -49,8 +49,10 @@ nodefiles.FILES = {
   "services/stock.lua",
   "services/suspension.lua",
   "services/tunnel_hold.lua",
+  "ui/menu.lua",
   "ui/miner_setup.lua",
   "ui/node_status.lua",
+  "ui/number_field.lua",
   "ui/scale.lua",
 }
 
