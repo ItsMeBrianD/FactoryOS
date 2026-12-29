@@ -75,8 +75,8 @@ local function pickRelay(gens, g, use)
         end }
     end
     if #out == 0 then
-      for _, line in ipairs(Menu.wrap({ "No Redstone Relay found.", "Put one against each generator, with a wired modem "
-        .. "on it, and run networking cable to a wired modem on this computer. Right-click each modem on a relay: "
+      for _, line in ipairs(Menu.wrap({ "No Redstone Relay found.", "Put one next to each generator, its front against "
+        .. "it and a wired modem on another side, and run networking cable to a wired modem on this computer. Right-click each modem on a relay: "
         .. "it turns red." }, (term.getSize()) - 3)) do out[#out + 1] = { text = line } end
     end
     return out
