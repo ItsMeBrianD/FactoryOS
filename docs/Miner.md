@@ -29,15 +29,15 @@ Each track runs on a gearshift or a speed controller, the drill on any of the fo
   drill it is only on, off and reverse, at the engine's speed. Standing still, the miner has its
   brakes on.
 - **Clutch**, one block, drill only: on and off, at the engine's speed. It can't reverse, but a
-  borehead digs the same either way round. Needs Create: Avionics 0.8.2 or newer. Until **T** has
-  found it, the drill turns whenever the engine runs.
-  With several drill heads, answer **d** for each in setup: they switch on and off together. Use
+  borehead digs the same either way round. Needs Create: Avionics 0.8.2 or newer. Until it's
+  picked in setup, the drill turns whenever the engine runs.
+  With several drill heads, use **Add a drill head** in setup: they switch on and off together. Use
   Create's own Clutch: a computer can't switch the Inverted Clutch from Create: Connected.
 - **Analog Transmission**, one block, drill only: off, or one of 15 speeds. Which side the engine is
   on matters. Engine on the **cogwheel** and drill on the shaft: faster than the engine, up to
   16 times, but never over 256 rpm (`maxRpm`). Engine on the shaft and drill on the cogwheel:
-  only slower. **T** finds out which way it is, **D** sets the speed. One can turn all drill heads,
-  or each can have its own. It can't reverse. Until **T** has found it, the drill turns whenever
+  only slower. Setup finds out which way it is, **D** sets the speed. One can turn all drill heads,
+  or each can have its own. It can't reverse. Until it's picked in setup, the drill turns whenever
   the engine runs, at the engine's speed. Faster takes more stress from the engine.
 - **Rotation Speed Controller** with a large cogwheel on top: any speed, for any kind of track.
 
@@ -54,10 +54,20 @@ The gearbox turns the two sides opposite ways. That's fine: setup asks which way
 ## Setting it up
 1. Boot the computer with an [installer disk](Setup-and-Pairing#3-installer-floppy-nodes-gps-hosts-and-miners)
    and pick **3 Miner**. An older startup program is replaced after asking.
-2. Start the engine, keep clear and press **T**. Each gearshift, clutch, transmission
-   and speed controller turns for 2 seconds. Say what moved: left track, right track, drill or something else.
-3. Press **C**. Move each control when it asks. Buttons work as on / off switches.
+2. Start the engine, keep clear and press **T**. The page lists the tracks, the drill heads and the
+   desk controls, and what each one is bound to. Open **Left track** and pick a part. It turns for
+   2 seconds: say which way the track pulled. Do the same for the right track and the drill.
+3. Open each control and move it on the desk: its channel is selected, press Enter. For the drill and
+   tunnel hold, say if it's a button (press for on, press again for off) or a switch.
 4. Drive straight for a few blocks. That tells it which way the tracks push.
+
+### Changing something later
+Press **T** (or **C** to start at the controls) and open only what you want to change. The rest stays
+as it is.
+- The list of parts shows which are free and which are in use. Picking one that's in use swaps the two.
+- **Test** turns the selected part for 2 seconds. Choose it with the arrow keys, then press T.
+- A control you move on the desk turns green and shows its value.
+- **Reverse** turns a track or drill the other way. **Unbind** leaves a part to redstone again.
 
 ## Tunnel hold
 Point the miner roughly the way you want to dig, switch **tunnel hold** on and drive.
@@ -87,7 +97,7 @@ Point the miner roughly the way you want to dig, switch **tunnel hold** on and d
 Main shows a miner as offline when its chunks aren't loaded, with its last position.
 
 ## Keys on the miner
-**T** tracks, **C** controls, **D** drill speed, **N** rename, **S** suspension report (what to change on the
+**T** setup, **C** setup at the desk controls, **D** drill speed, **N** rename, **S** suspension report (what to change on the
 wheel mounts, after some driving), **U** check for updates, **Q** quit.
 
 ## Settings
@@ -100,7 +110,7 @@ wheel mounts, after some driving), **U** check for updates, **Q** quit.
 | `maxRpm` | 256 | Never faster than this |
 | `drillRpm`, `drillRamp` | 256, 64 | Drill speed (**D**), and how fast it spins up (rpm per second) |
 | `hold` | `{}` | Tunnel hold tuning, such as `{ maxAngle = 8 }`. All values are at the top of `services/tunnel_hold.lua`. |
-| `controllers`, `inputs`, `forward` | | Filled in by **T**, **C** and driving |
+| `controllers`, `inputs`, `forward` | | Filled in by setup and driving |
 
 ## Coming from borehud
 FactoryOS replaces its router, transmitter and glasses display on the miner. Not carried over:

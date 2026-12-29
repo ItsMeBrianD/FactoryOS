@@ -421,31 +421,101 @@ local function console()
   end
 end
 
-test("setup: tracks", function()
+--- Plays someone at the setup screen (a real ui/menu.lua page on a 51x19
+--- terminal). steps: "text" clicks the row or button with that text, ">x" types
+--- a letter, "<" goes back, a number waits so long, a function is called.
+local function play(screen, cfg, steps)
+  local rows, cx, cy, step, timer = {}, 1, 1, 0, 0
+  local saved = { term, os.pullEvent, os.startTimer, sleep }
+  local function shot() local o = {} for y = 1, 19 do o[y] = rows[y] or "" end return table.concat(o, "\n") end
+  term = { getSize = function() return 51, 19 end, clear = function() rows = {} end,
+    setCursorPos = function(x, y) cx, cy = x, y end, setTextColor = function() end,
+    setBackgroundColor = function() end, setCursorBlink = function() end,
+    write = function(t)
+      local r = rows[cy] or (" "):rep(51)
+      rows[cy] = (r:sub(1, cx - 1) .. t .. r:sub(cx + #t)):sub(1, 51)
+      cx = cx + #t
+    end }
+  W.shots, W.wait = {}, 0
+  sleep = function(t) W.shots[#W.shots + 1] = shot() physics(t) end
+  os.startTimer = function() timer = timer + 1 return timer end
+  os.pullEvent = function()
+    W.shots[#W.shots + 1] = shot()
+    if W.wait > 0 then
+      physics(0.25)
+      W.wait = W.wait - 0.25
+      return "timer", timer
+    end
+    step = step + 1
+    local s = steps[step]
+    assert(s ~= nil, "still open after the last step:\n" .. shot())
+    if type(s) == "function" then s(shot()) return "timer", timer end
+    if type(s) == "number" then W.wait = s return "timer", timer end
+    if s == "<" then return "key", "backspace" end
+    if s == "enter" then return "key", "enter" end
+    if s:sub(1, 1) == ">" then return "char", s:sub(2) end
+    for y = 1, 19 do
+      local x = (rows[y] or ""):find(s, 1, true)
+      if x then return "mouse_click", 1, x, y end
+    end
+    error("no " .. s .. " on:\n" .. shot(), 0)
+  end
+  local ok, changed = pcall(screen, cfg)
+  term, os.pullEvent, os.startTimer, sleep = unpack(saved)
+  assert(ok, changed)
+  eq(step, #steps, "every step was needed")
+  return changed
+end
+--- Something that was on screen at any moment.
+local function shown(text)
+  for _, s in ipairs(W.shots) do if s:find(text, 1, true) then return true end end
+  error("never shown: " .. text .. "\n" .. W.shots[#W.shots], 2)
+end
+local function sees(text) return function(s) assert(s:find(text, 1, true), "no " .. text .. " on:\n" .. s) end end
+local FORWARD, BACKWARD = "miner forward", "miner backward"
+
+test("setup: speed controllers, one slot at a time", function()
   world()
-  console()
   W.extra.c3 = { type = SPEED, setTargetSpeed = function(v) W.pump = v end, getTargetSpeed = function() return 96 end }
   -- c0 is the right track (mounted backwards), c1 the left one, c2 the drill, c3 a pump.
-  W.answers = { "", "a", "right", "n", "l", "y", "D", "n", "o" }
-  local cfg = config()
-  eq(Setup.tracks(cfg), true)
-  print = realPrint
-  eq(cfg.controllers.right.name, "c0") eq(cfg.controllers.right.invert, true)
-  eq(cfg.controllers.left.name, "c1") eq(cfg.controllers.left.invert, false)
-  eq(cfg.controllers.drill.name, "c2") eq(cfg.controllers.drill.invert, true)
+  local cfg = config({ controllers = {} })
+  eq(play(Setup.parts, cfg, { sees("not set"),
+    "Right track", ">t", "c0", "turn it again", BACKWARD,
+    "Left track", "c1", FORWARD,
+    "Drill", "c3", "Something else", "c2", "wrong way", sees("c2 (reversed)"), "<" }), true)
+  local c = cfg.controllers
+  eq(c.right.name, "c0") eq(c.right.invert, true)
+  eq(c.left.name, "c1") eq(c.left.invert, false)
+  eq(c.drill.name, "c2") eq(c.drill.invert, true)
   eq(cfg.forward, false, "measured again")
   eq(W.pump, 96, "other controllers get their speed back")
   assert(W.L == 0 and W.R == 0 and W.drill == 0)
 end)
 
-test("setup: tracks need both sides", function()
+test("setup: changing one part leaves everything else as it was", function()
   world()
-  console()
-  W.answers = { "", "l", "y", "o", "o" }
-  local cfg = config({ controllers = {} })
-  eq(Setup.tracks(cfg), false)
-  print = realPrint
-  eq(next(cfg.controllers), nil)
+  W.extra.c3 = controller("other")
+  local cfg = config({ forward = 90 })
+  local before = util.copy(cfg)
+  eq(play(Setup.parts, cfg, { "< Back" }), false, "only looked")
+  eq(play(Setup.parts, cfg, { "Drill  ", sees("in use here"), "c3", "right way", "<" }), true)
+  eq(cfg.controllers.drill.name, "c3") eq(cfg.controllers.left.name, "c0") eq(cfg.controllers.right.name, "c1")
+  eq(cfg.forward, 90, "the tracks didn't change") eq(cfg.inputs.left.channel, before.inputs.left.channel)
+  -- Left and right mixed up: picking the other one swaps them.
+  play(Setup.parts, cfg, { "Left track", sees("Right track"), "c1", ">x", "<" })
+  eq(cfg.controllers.left, nil, "unbound: the row picked last is still selected") eq(cfg.controllers.right.name, "c0")
+  play(Setup.parts, cfg, { "Left track", "c1", FORWARD, ">r", sees("c1 (reversed)"), "<" })
+  eq(cfg.controllers.left.invert, true) eq(cfg.forward, false)
+end)
+
+test("setup: a test turns only that part, and Ctrl+T stops it", function()
+  world()
+  local cfg, most = config(), {}
+  W.onTick = function() for _, k in ipairs({ "L", "R", "drill" }) do most[k] = math.max(most[k] or 0, W[k]) end end
+  play(Setup.parts, cfg, { "Drill  ", "<", ">t", "<" })
+  eq(most.drill, 256, "at the drill speed") eq(most.L, 0) eq(most.R, 0) eq(W.drill, 0)
+  local ok = pcall(play, Setup.parts, cfg, { "Left track", "<", function() sleep = function() error("Terminated", 0) end end, ">t" })
+  eq(ok, false) eq(W.L, 0)
 end)
 
 test("setup: finds which track runs on which gearshift", function()
@@ -453,18 +523,34 @@ test("setup: finds which track runs on which gearshift", function()
   W.gears.gL.sign = -1
   W.extra.gX = { type = GEAR, getSpeed = function() return 64 end,
     setMode = function() end, releaseSignal = function() W.released = true end }
-  console()
-  -- In order: gD drill, gL left, gR right, gX something else.
-  W.answers = { "", "d", "y", "l", "n", "r", "y", "o" }
   local cfg = config({ controllers = {} })
-  eq(Setup.tracks(cfg), true)
-  print = realPrint
+  eq(play(Setup.parts, cfg, { "Left track", "gX", "<", "gL", BACKWARD, "Right track", "gR", FORWARD,
+    "Drill", "gD", "right way", "<" }), true)
   local c = cfg.controllers
+  shown("Can't set that track's speed")
   eq(c.left.gearshift, "gL") eq(c.left.brake, "cogL1") eq(c.left.invert, true) eq(c.left.rpm, 64)
   eq(c.right.gearshift, "gR") eq(c.right.brake, "cogR1") eq(c.right.invert, false)
   eq(c.drill.gearshift, "gD") eq(c.drill.brake, nil)
   eq(W.released, true, "the other one follows redstone again")
   for _, g in pairs(W.gears) do eq(g.mode, "stop") end
+  eq(W.brakes.L, 15) eq(W.brakes.R, 15)
+end)
+
+test("setup: says what is wrong with a gearshift", function()
+  local function problem(text, prepare)
+    gearWorld(64)
+    prepare()
+    local cfg = config({ controllers = {} })
+    eq(play(Setup.parts, cfg, { "Left track", "gL", "<", "<", "<" }), false)
+    shown(text)
+    eq(next(cfg.controllers), nil)
+  end
+  problem("gL turns more than one track", function() W.gears.gL.drives, W.gears.gR.drives = { "L", "R" }, {} end)
+  problem("No rotation reaches gL", function() for _, g in pairs(W.gears) do g.input = 0 end end)
+  problem("Avionics 0.8.2", function() W.extra.gL.setMode = function() error("no such method") end end)
+  world()
+  W.gone = { c0 = true, c1 = true, c2 = true }
+  play(Setup.parts, config({ controllers = {} }), { "Left track", sees("Put an Avionics Controller"), "<", "<" })
 end)
 
 --- The drill on a clutch instead of gearshift gD. cuts: it's in front of the gearshifts, too.
@@ -480,13 +566,17 @@ local function clutchWorld(cuts)
     releaseSignal = function() W.released = true W.extra.clutch.setEngaged(true) end }
 end
 
+local TRACKS = { "Left track", "gL", FORWARD, "Right track", "gR", FORWARD }
+local function steps(more)
+  local out = util.copy(TRACKS)
+  for _, s in ipairs(more) do out[#out + 1] = s end
+  return out
+end
+
 test("clutch: runs the drill, and setup finds it", function()
   clutchWorld()
-  console()
-  W.answers = { "", "l", "y", "r", "y", "d" }
   local cfg = config({ controllers = {} })
-  eq(Setup.tracks(cfg), true)
-  print = realPrint
+  eq(play(Setup.parts, cfg, steps({ "Drill", "clutch", sees("the engine's"), "<" })), true)
   eq(cfg.controllers.drill.clutch, "clutch") eq(cfg.controllers.drill.rpm, 64) eq(cfg.controllers.left.gearshift, "gL")
   eq(W.engaged, false, "off after setup")
   W.chan, W.calls = { [DRILL] = 15 }, 0
@@ -506,16 +596,12 @@ test("clutch: one per drill head, switched together", function()
   for _, name in ipairs({ "clutch", "clutch2" }) do
     on[name] = true
     W.extra[name] = { type = "create:clutch", getSpeed = function() return 64 end,
-      setEngaged = function(v) on[name] = v end, releaseSignal = function() end }
+      setEngaged = function(v) on[name] = v end, releaseSignal = function() on[name] = true end }
   end
   W.extra.odd = { type = "create_connected:inverted_clutch", getSpeed = function() return 64 end }
-  console()
-  W.answers = { "", "l", "y", "r", "y", "d", "d" }
   local cfg = config({ controllers = {} })
-  eq(Setup.tracks(cfg), true)
-  print = realPrint
+  eq(play(Setup.parts, cfg, steps({ "Drill", sees("redstone only"), "clutch ", "Add a drill", "clutch2", "<" })), true)
   eq(cfg.controllers.drill.clutch, "clutch") eq(cfg.controllers.drill2.clutch, "clutch2")
-  assert(table.concat(W.log, " "):find("odd only follows redstone", 1, true))
   eq(on.clutch or on.clutch2, false, "both off after setup")
   W.chan = { [DRILL] = 15 }
   local from = W.t
@@ -525,17 +611,18 @@ test("clutch: one per drill head, switched together", function()
     if W.t > from + 3 then eq(on.clutch2, false) assert(W.drive.error:find("clutch"), "says so") end
   end
   run(4, cfg)
+  -- Without the first one the second takes its place.
+  W.onTick, W.gone.clutch = nil, nil
+  play(Setup.parts, cfg, { "Drill  ", "Unbind", "<" })
+  eq(cfg.controllers.drill.clutch, "clutch2") eq(cfg.controllers.drill2, nil) eq(on.clutch, true, "left to redstone")
 end)
 
 test("clutch: one in front of the tracks is left alone, and can't drive a track", function()
   clutchWorld(true)
-  console()
-  W.answers = { "", "l", "y", "r", "y" }
   local cfg = config({ controllers = {} })
-  eq(Setup.tracks(cfg), true)
-  print = realPrint
+  eq(play(Setup.parts, cfg, steps({ "Drill", "clutch", "<", "<", "<" })), true)
   eq(cfg.controllers.drill, nil) eq(W.released, true) eq(W.engaged, true)
-  assert(table.concat(W.log, " "):find("clutch cuts off", 1, true))
+  shown("clutch cuts off the other")
   eq(Drive.new({ cfg = config({ controllers = { left = { clutch = "clutch" }, right = { clutch = "clutch" } } }) }):status().missing, "tracks")
 end)
 
@@ -575,22 +662,17 @@ local function transmissionWorld(names, cog, cuts)
 end
 
 test("transmission: setup finds it and which side the engine is on; the speed can be set", function()
-  for _, case in ipairs({ { cog = true, full = 256, asked = 100, get = 93.1 }, { cog = false, full = 64, asked = 30, get = 28 } }) do
+  for _, case in ipairs({ { cog = true, full = 256, pick = "93 rpm", get = 93.1 }, { cog = false, full = 64, pick = "28 rpm", get = 28 } }) do
     transmissionWorld({ "gbox" }, case.cog)
-    console()
-    W.answers = { "", "l", "y", "r", "y", "d" }
     local cfg = config({ controllers = {} })
-    eq(Setup.tracks(cfg), true)
+    eq(play(Setup.parts, cfg, steps({ "Drill", "gbox", "<" })), true)
     eq(cfg.controllers.drill.transmission, "gbox") eq(cfg.controllers.drill.cog, case.cog) eq(cfg.controllers.drill.rpm, 64)
     eq(W.signal.gbox, 15, "off after setup")
     W.chan, W.calls = { [DRILL] = 15 }, 0
     run(6, cfg, function() W.onTick = function() assert(W.drill <= 256) end end)
     eq(W.last.drill, case.full) eq(W.last.state, "drilling")
     assert(W.calls <= 18, "only set when it changes: " .. W.calls)
-    W.answers = { tostring(case.asked), "" }
-    eq(Setup.drill(cfg), true)
-    print = realPrint
-    eq(cfg.drillRpm, case.asked)
+    eq(play(Setup.drillSpeed, cfg, { sees(case.full .. " rpm"), case.pick }), true)
     local seen
     run(6, cfg, function() W.onTick = function() if W.drill > 0 then seen = W.drill end end end)
     assert(math.abs(seen - case.get) < 0.1, "runs at " .. tostring(seen))
@@ -598,13 +680,17 @@ test("transmission: setup finds it and which side the engine is on; the speed ca
   end
 end)
 
+test("setup: the drill speed of a speed controller is typed", function()
+  world()
+  local cfg = config()
+  eq(play(Setup.parts, cfg, { "Drill speed", ">9", ">6", "enter", sees("96 rpm"), "<" }), true)
+  eq(cfg.drillRpm, 96)
+end)
+
 test("transmission: follows the engine's speed, and stops when one goes missing", function()
   transmissionWorld({ "gbox", "gbox2" }, true)
-  console()
-  W.answers = { "", "l", "y", "r", "y", "d", "d" }
   local cfg = config({ controllers = {} })
-  eq(Setup.tracks(cfg), true)
-  print = realPrint
+  eq(play(Setup.parts, cfg, steps({ "Drill", "gbox ", "Add a drill", "gbox2", "<" })), true)
   eq(cfg.controllers.drill2.transmission, "gbox2")
   eq(W.signal.gbox, 15) eq(W.signal.gbox2, 15)
   W.chan = { [DRILL] = 15 }
@@ -623,89 +709,42 @@ end)
 
 test("transmission: one in front of the tracks is left alone, and an engine that's off is noticed", function()
   transmissionWorld({ "gbox" }, false, true)
-  console()
-  W.answers = { "", "l", "y", "r", "y" }
   local cfg = config({ controllers = {} })
-  eq(Setup.tracks(cfg), true)
+  play(Setup.parts, cfg, steps({ "Drill", "gbox", "<", "<", "<" }))
   eq(cfg.controllers.drill, nil) eq(W.signal.gbox, 0) eq(W.released, true)
-  assert(table.concat(W.log, " "):find("gbox cuts off", 1, true))
+  shown("gbox cuts off the other")
   transmissionWorld({ "gbox" }, true)
   W.input = 0
-  console()
-  W.answers = { "", "l", "y", "r", "y" }
-  cfg = config({ controllers = {} })
-  eq(Setup.tracks(cfg), true)
-  print = realPrint
+  play(Setup.parts, cfg, { "Drill", "gbox", "<", "<", "<" })
   eq(cfg.controllers.drill, nil) eq(W.released, true)
-  assert(table.concat(W.log, " "):find("No rotation reaches gbox", 1, true))
+  shown("No rotation reaches gbox")
 end)
 
-test("setup: says what is wrong with a gearshift", function()
-  local function problems(answer, prepare)
-    gearWorld(64)
-    prepare()
-    console()
-    W.answers = { "", answer, answer, answer }
-    local cfg = config({ controllers = {} })
-    eq(Setup.tracks(cfg), false)
-    print = realPrint
-    eq(next(cfg.controllers), nil)
-    return table.concat(W.log, " ")
-  end
-  local text = problems("l", function() W.gears.gL.drives, W.gears.gR.drives = { "L", "R" }, {} end)
-  assert(text:find("gL turns more than one track", 1, true), text)
-  assert(text:find("Can't set that track's speed", 1, true), text)
-  text = problems("o", function() for _, g in pairs(W.gears) do g.input = 0 end end)
-  assert(text:find("No rotation reaches gL", 1, true), text)
-  text = problems("o", function() W.extra.gL.setMode = function() error("no such method") end end)
-  assert(text:find("Avionics 0.8.2", 1, true), text)
-end)
-
---- Plays a driver: moves the control the screen asks for. steps: channel,
---- { channel, "button" } or "skip".
-local function setupControls(steps)
+test("setup: a control is bound by moving it; buttons and switches told apart", function()
   world()
-  console()
-  local step, seen, pressedAt = 0, 0, nil
-  os.startTimer = function(s) W.timer = s return 1 end
-  os.cancelTimer = function() end
-  W.onTick = function()
-    if #W.log ~= seen then
-      seen = #W.log
-      local last = W.log[seen]
-      if last:find("keep it there") then step = step + 1 W.skip = steps[step] == "skip"
-        local s = steps[step]
-        if type(s) == "table" then W.chan, pressedAt = { [s[1]] = 12 }, W.t
-        elseif s ~= "skip" then W.chan = { [s] = 12 } end
-      elseif last:find("neutral") or last:find("Turn it off") then W.chan = {} end
-    end
-    if pressedAt and W.t > pressedAt + 1 then W.chan, pressedAt = {}, nil end
-  end
-  os.pullEvent = function()
-    if W.skip then W.skip = false return "char", "s" end
-    physics(W.timer)
-    return "timer", 1
-  end
   local cfg = config({ inputs = {} })
-  local ok = Setup.controls(cfg)
-  print = realPrint
-  return ok, cfg.inputs
-end
-
-test("setup: controls find their channel; buttons and switches told apart", function()
-  local ok, i = setupControls({ 11, 12, 13, "skip", { 20, "button" }, 21 })
-  eq(ok, true)
-  eq(i.left.channel, 11) eq(i.right.channel, 12) eq(i.forward.channel, 13) eq(i.back, false)
-  eq(i.drill.channel, 20) eq(i.drill.toggle, true)
-  eq(i.hold.channel, 21) eq(i.hold.toggle, nil)
-  eq(i.left.bus, BUS)
+  local function move(...) local c = { ... } return function() W.chan = {} for _, n in ipairs(c) do W.chan[n] = 12 end end end
+  eq(play(Setup.controls, cfg, {
+    "Steer left", move(11), 0.5, sees("Channel 11  on 12"), "enter", move(),
+    "Steer right", move(12), 0.5, "enter", move(),
+    "Throttle forward", ">", "Type a channel", ">1", ">3", "enter",
+    "Drill on", move(20), 0.5, move(), 0.5, "enter", "Yes, a button",
+    "Tunnel hold", move(21), 0.5, "enter", "No, a switch",
+    sees("ON 12  channel 21"), move(), 0.5, sees("channel 20, button"), "<" }), true)
+  local i = cfg.inputs
+  eq(i.left.channel, 11) eq(i.right.channel, 12) eq(i.forward.channel, 13) eq(i.back, nil) eq(i.left.bus, BUS)
+  eq(i.drill.channel, 20) eq(i.drill.toggle, true) eq(i.hold.channel, 21) eq(i.hold.toggle, nil)
 end)
 
-test("setup: the same channel twice is refused, and a missing throttle saves nothing", function()
-  local ok, i = setupControls({ 11, 11, 12, 13, 14, "skip", "skip" })
-  eq(ok, true) eq(i.right.channel, 12) eq(i.back.channel, 14) eq(i.drill, false)
-  ok, i = setupControls({ 11, 12, "skip", "skip", "skip", "skip" })
-  eq(ok, false) eq(next(i), nil)
+test("setup: a channel that's in use changes places, and one control can be unbound", function()
+  world()
+  local cfg = config()
+  play(Setup.controls, cfg, { "Steer left", sees("Steer right"), "Channel 2", "Throttle back", "Unbind", sees("not set (optional)"), "<" })
+  local i = cfg.inputs
+  eq(i.left.channel, 2) eq(i.right.channel, 1) eq(i.back, false) eq(i.forward.channel, 3) eq(cfg.controllers.left.name, "c0")
+  W.gone[BUS] = true
+  play(Setup.controls, cfg, { sees("the cable bus is missing"), "Steer left", "<", "<" })
+  shown("No Multi-Channel Cable Bus")
 end)
 
 ---------------------------------------------------------------------------
@@ -1144,7 +1183,6 @@ test("app: a new miner says what to do; a setup screen holds it still", function
   app({ files = installed() }, function(env)
     W.chan = { [FWD] = 15 }
     env.run(2)
-    read = function() while true do os.pullEvent("never") end end
     env.send("char", "c")
     env.run(3)
     assert(W.L == 0 and W.R == 0, "still during setup")

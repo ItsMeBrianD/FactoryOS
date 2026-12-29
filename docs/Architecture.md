@@ -70,7 +70,7 @@ factoryos/
     action_editor.lua  alert_editor.lua  health_editor.lua  gps_editor.lua
     picker.lua  number_field.lua  recipe_grid.lua          editor widgets
     pocket_shell.lua  pocket_menu.lua  pocket_pages.lua    pocket frame, menu, page registry
-    miner_setup.lua         miner: track and control setup screens
+    miner_setup.lua         miner: setup page, tracks, drill and desk controls
     hud.lua                 smart glasses: corner display + markers (what to show)
     overlay.lua             smart glasses: sends only changes to the Overlay Module
     glasses_settings.lua    smart glasses: settings on their own screen

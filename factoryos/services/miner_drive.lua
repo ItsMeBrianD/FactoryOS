@@ -107,7 +107,7 @@ function Drive:setup()
   local failed = self:stop()
   local missing = self:missingSetup()
   if missing then return end
-  if failed then error(failed .. " is missing (T sets the tracks up again)", 0) end
+  if failed then error(failed .. " is missing (T: setup)", 0) end
   self.controls = Controls.new(self.cfg.inputs)
   self.hold = Hold.new(self.cfg.hold)
   self.hold:release()

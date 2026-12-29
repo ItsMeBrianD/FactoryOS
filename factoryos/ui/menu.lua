@@ -22,6 +22,7 @@
 --     refresh = 1,                          -- seconds between live redraws (default 1)
 --     root = true,                          -- no Back button (the top menu)
 --     scrollToEnd = true,                   -- start at the bottom (logs)
+--     selected = 5,                         -- row to start on (default: the first)
 --   })
 --
 -- A row: { text = "Status", key = "s", detail = "right-aligned text",
@@ -364,7 +365,7 @@ end
 --- Build a page without running it (tests draw and feed events directly).
 function Menu.newPage(spec)
   return setmetatable({
-    spec = spec, scroll = 0, sel = nil, atEnd = spec.scrollToEnd or false,
+    spec = spec, scroll = 0, sel = spec.selected, atEnd = spec.scrollToEnd or false,
   }, Page)
 end
 
@@ -372,6 +373,10 @@ end
 function Menu.page(spec)
   local self = Menu.newPage(spec)
   local refresh = spec.refresh or 1
+  if spec.selected then
+    self:layout()
+    self:reveal()
+  end
   while true do
     self:draw()
     if not self.timer then self.timer = os.startTimer(refresh) end
