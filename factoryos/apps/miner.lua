@@ -13,7 +13,7 @@
 -- Tunnel hold also needs Create Propulsion: Simulated (its `ship` API).
 --
 -- Settings: /factoryos/config/miner.cfg. Terminal: T tracks, C controls,
--- N rename, S suspension report, U check for updates, Q quit.
+-- D drill speed, N rename, S suspension report, U check for updates, Q quit.
 
 local ROOT = "/" .. fs.getDir(fs.getDir(shell.getRunningProgram()))
 package.path = ROOT .. "/?.lua;" .. ROOT .. "/?/init.lua;" .. package.path
@@ -203,7 +203,7 @@ local function drawTerminal()
   local _, h = term.getSize()
   term.setCursorPos(1, h)
   term.setTextColor(colors.yellow)
-  term.write(restarting and (restarting .. ": restarts once you stop") or "T tracks C controls N name S susp. U update Q quit")
+  term.write(restarting and (restarting .. ": restarts once you stop") or "T tracks C controls D drill N name S susp U upd Q")
   term.setTextColor(colors.white)
 end
 app:setRenderer(drawTerminal)
@@ -300,6 +300,7 @@ local function terminalLoop()
     if ch == "q" then return end
     if ch == "t" then setup(Setup.tracks) end
     if ch == "c" then setup(Setup.controls) end
+    if ch == "d" then setup(Setup.drill) end
     if ch == "n" then rename() end
     if ch == "s" then suspensionReport() end
     if ch == "u" then sync:check() app:invalidate() end

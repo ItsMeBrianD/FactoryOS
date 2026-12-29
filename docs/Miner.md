@@ -12,7 +12,7 @@ north, east, south or west. It reports to main like a building does.
 | **Multi-Channel Cable Bus** | Drive-By-Sable | Brings the controls to the computer |
 | Control desk with a steering wheel and throttle | Create Aeroworks 1.5.0 or newer | The driver's seat. Add a switch or button for the drill and one for tunnel hold. |
 | A **Directional Gearshift** for the left track and one for the right track | Create: Simulated | What the computer drives. A Rotation Speed Controller works too, but takes more room. See [below](#gearshifts-or-speed-controllers). |
-| A **Clutch** for the drill, or one per drill head | Create | Switches the drill on and off |
+| A **Clutch** for the drill, or one per drill head | Create | Switches the drill on and off. An **Analog Transmission** (Create: Simulated) also sets its speed. |
 | Create Propulsion: Simulated | | Tunnel hold needs its position and heading. Driving works without it. |
 
 Cable each control on the desk to **its own channel** of the cable bus. Don't cable anything
@@ -22,7 +22,7 @@ to the tracks: only the computer may set their speed. FactoryOS finds the channe
 of that block on the middle of a block of the world, so the whole hull lines up with the grid.
 
 ### Gearshifts or speed controllers
-Each track runs on a gearshift or a speed controller, the drill on any of the three. You can mix them.
+Each track runs on a gearshift or a speed controller, the drill on any of the four. You can mix them.
 - **Directional Gearshift**, one block: the engine turns it, and it turns the axle of a cogwheel
   of the track. The track must be from **Bits 'n' Tracks CE 3.2.0** or newer: its brake sets the
   speed, in 15 steps up to the speed that comes in. Needs Create: Avionics 0.8.2 or newer. On a
@@ -33,6 +33,12 @@ Each track runs on a gearshift or a speed controller, the drill on any of the th
   found it, the drill turns whenever the engine runs.
   With several drill heads, answer **d** for each in setup: they switch on and off together. Use
   Create's own Clutch: a computer can't switch the Inverted Clutch from Create: Connected.
+- **Analog Transmission**, one block, drill only: off, or one of 15 speeds. Which side the engine is
+  on matters. Engine on the **cogwheel** and drill on the shaft: faster than the engine, up to
+  16 times, but never over 256 rpm (`maxRpm`). Engine on the shaft and drill on the cogwheel:
+  only slower. **T** finds out which way it is, **D** sets the speed. One can turn all drill heads,
+  or each can have its own. It can't reverse. Until **T** has found it, the drill turns whenever
+  the engine runs, at the engine's speed. Faster takes more stress from the engine.
 - **Rotation Speed Controller** with a large cogwheel on top: any speed, for any kind of track.
 
 A compact drivetrain, from above, 5 blocks wide (T = track):
@@ -48,8 +54,8 @@ The gearbox turns the two sides opposite ways. That's fine: setup asks which way
 ## Setting it up
 1. Boot the computer with an [installer disk](Setup-and-Pairing#3-installer-floppy-nodes-gps-hosts-and-miners)
    and pick **3 Miner**. An older startup program is replaced after asking.
-2. Start the engine, keep clear and press **T**. Each gearshift, clutch and speed
-   controller turns for 2 seconds. Say what moved: left track, right track, drill or something else.
+2. Start the engine, keep clear and press **T**. Each gearshift, clutch, transmission
+   and speed controller turns for 2 seconds. Say what moved: left track, right track, drill or something else.
 3. Press **C**. Move each control when it asks. Buttons work as on / off switches.
 4. Drive straight for a few blocks. That tells it which way the tracks push.
 
@@ -66,7 +72,7 @@ Point the miner roughly the way you want to dig, switch **tunnel hold** on and d
 
 ## Safety
 - Tracks and drill stop when the program stops or restarts, when a cable bus, gearshift, clutch,
-  track cogwheel or speed controller goes missing, and while a setup screen is open.
+  transmission, track cogwheel or speed controller goes missing, and while a setup screen is open.
 - Updates from main wait until you have let go of the controls for 3 seconds.
 - A drill switched on with a button stays off after a restart. A switch or lever that is still
   on takes effect again.
@@ -81,7 +87,7 @@ Point the miner roughly the way you want to dig, switch **tunnel hold** on and d
 Main shows a miner as offline when its chunks aren't loaded, with its last position.
 
 ## Keys on the miner
-**T** tracks, **C** controls, **N** rename, **S** suspension report (what to change on the
+**T** tracks, **C** controls, **D** drill speed, **N** rename, **S** suspension report (what to change on the
 wheel mounts, after some driving), **U** check for updates, **Q** quit.
 
 ## Settings
@@ -92,7 +98,7 @@ wheel mounts, after some driving), **U** check for updates, **Q** quit.
 | `drive` | 64 | Track speed at full throttle (rpm). With a gearshift: at most what the engine gives it |
 | `turn` | 48 | Speed difference at full steering (rpm) |
 | `maxRpm` | 256 | Never faster than this |
-| `drillRpm`, `drillRamp` | 256, 64 | Drill speed, and how fast it spins up (rpm per second) |
+| `drillRpm`, `drillRamp` | 256, 64 | Drill speed (**D**), and how fast it spins up (rpm per second) |
 | `hold` | `{}` | Tunnel hold tuning, such as `{ maxAngle = 8 }`. All values are at the top of `services/tunnel_hold.lua`. |
 | `controllers`, `inputs`, `forward` | | Filled in by **T**, **C** and driving |
 
